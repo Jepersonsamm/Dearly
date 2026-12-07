@@ -63,7 +63,8 @@
     "saveNewPassword": "Save New Password",
     "passwordMinLength": "Password must be at least 6 characters.",
     "passwordMismatch": "Passwords do not match.",
-    "passwordUpdated": "Password updated successfully! Redirecting...",
+    "passwordUpdated": "Password updated successfully! Redirecting to sign in...",
+    "passwordResetLoginHint": "Your password has been updated. Please sign in with your new password.",
     "verifyingResetLink": "Verifying password reset link...",
     "invalidResetLink": "This password reset link is invalid or has expired. Please request a new one on the sign-in page.",
     "backToLogin": "Back to Sign In"

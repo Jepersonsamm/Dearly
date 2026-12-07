@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,9 +18,13 @@ type LoginForm = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const setProfile = useAuthStore((s) => s.setProfile);
   const [error, setError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
+  const passwordResetSuccess = Boolean(
+    (location.state as { passwordReset?: boolean } | null)?.passwordReset
+  );
 
   const {
     register,
@@ -113,6 +117,11 @@ export function LoginPage() {
         {resetSent && (
           <div className="mb-4 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
             {t('auth.resetSent')}
+          </div>
+        )}
+        {passwordResetSuccess && (
+          <div className="mb-4 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
+            {t('auth.passwordResetLoginHint')}
           </div>
         )}
 

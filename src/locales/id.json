@@ -63,7 +63,8 @@
     "saveNewPassword": "Simpan Password Baru",
     "passwordMinLength": "Password minimal 6 karakter.",
     "passwordMismatch": "Konfirmasi password tidak cocok.",
-    "passwordUpdated": "Password berhasil diperbarui! Mengalihkan...",
+    "passwordUpdated": "Password berhasil diperbarui! Mengalihkan ke halaman masuk...",
+    "passwordResetLoginHint": "Password berhasil diperbarui. Silakan masuk dengan password baru Anda.",
     "verifyingResetLink": "Memverifikasi tautan reset password...",
     "invalidResetLink": "Tautan reset password tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru di halaman masuk.",
     "backToLogin": "Kembali ke Halaman Masuk"

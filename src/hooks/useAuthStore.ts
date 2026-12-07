@@ -23,6 +23,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   init: async () => {
     set({ loading: true });
     try {
+      if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
+        set({ profile: null, subscription: null, initialized: true, loading: false });
+        return;
+      }
       const profile = await api.getSessionProfile();
       let subscription: Subscription | null = null;
       if (profile) {

@@ -4,10 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2, KeyRound, Lock } from 'lucide-react';
 import { api } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import { useAuthStore } from '@/hooks/useAuthStore';
 
 export function ResetPasswordPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const signOut = useAuthStore((s) => s.signOut);
 
   const [checkingSession, setCheckingSession] = useState(Boolean(supabase));
   const [hasRecoverySession, setHasRecoverySession] = useState(!supabase);
@@ -59,9 +61,10 @@ export function ResetPasswordPage() {
     setSubmitting(true);
     try {
       await api.updatePassword(password);
+      await signOut();
       setDone(true);
       setTimeout(() => {
-        navigate('/dashboard');
+        navigate('/login', { replace: true, state: { passwordReset: true } });
       }, 1500);
     } catch (err) {
       setError((err as Error).message);
