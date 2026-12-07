@@ -18,6 +18,12 @@ import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { sanitizeLetterHtml } from '@/lib/sanitize';
 import { formatDuration } from '@/lib/utils';
 import { LetterDesignConfig, LetterMedia, MusicTrack } from '@/types';
+import {
+  CornerOrnaments,
+  PaperGrainOverlay,
+  PolaroidPhoto,
+  PostageStamp,
+} from '@/components/shared/StationeryDecor';
 
 interface InteractiveEnvelopeProps {
   title: string;
@@ -222,23 +228,36 @@ export function InteractiveEnvelope({
               className="relative mx-auto overflow-hidden rounded-3xl border border-black/10 p-8 shadow-2xl"
               style={{ backgroundColor: designConfig.envelopeColor }}
             >
-              {/* Animated Envelope Flap */}
+              <PaperGrainOverlay />
+
+              {/* Animated Envelope Flap with Patterned Inner Liner */}
               <motion.div
                 initial={false}
                 animate={
                   stage === 'opening'
-                    ? { rotateX: 165, y: -24, opacity: 0.6 }
+                    ? { rotateX: 165, y: -24, opacity: 0.7 }
                     : { rotateX: 0, y: 0, opacity: 1 }
                 }
                 transition={{ duration: 0.7 }}
-                className="pointer-events-none mx-auto mb-6 h-16 w-full rounded-b-full border-b border-white/15 bg-black/10"
+                className="pointer-events-none relative mx-auto mb-6 h-16 w-full rounded-b-full border-b border-black/10 bg-black/10"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1px)',
+                  backgroundSize: '12px 12px',
+                }}
+              />
+
+              {/* Horizontal Satin Ribbon Band */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 right-0 top-[116px] h-5 bg-white/15 shadow-2xs backdrop-blur-[1px]"
               />
 
               {/* Wax Seal Trigger */}
               <button
                 type="button"
                 onClick={() => handleOpenEnvelope(false)}
-                className="group relative mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-white/25 shadow-xl transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-white/40"
+                className="group relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-white/25 shadow-xl transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-white/40"
                 style={{ backgroundColor: designConfig.sealColor }}
                 aria-label={t('recipient.tapEnvelope')}
               >
@@ -330,109 +349,128 @@ export function InteractiveEnvelope({
 
             {/* Letter Paper */}
             <div
-              className={`rounded-3xl border p-7 shadow-xl sm:p-12 ${designConfig.paperStyle} ${
+              className={`relative overflow-hidden rounded-3xl border p-4 shadow-xl sm:p-6 ${designConfig.paperStyle} ${
                 isMidnight ? 'border-white/10' : 'border-[#E5D7C6]'
               }`}
               style={{ color: designConfig.textColor }}
             >
-              <OrnamentHeader ornament={designConfig.ornament} color={designConfig.sealColor} />
+              <PaperGrainOverlay />
+              <div className="relative rounded-2xl border border-current/15 px-6 py-8 sm:px-10 sm:py-10">
+                {designConfig.showCorners !== false && (
+                  <CornerOrnaments ornament={designConfig.ornament} color={designConfig.sealColor} />
+                )}
 
-              {designConfig.dateLine && (
-                <p className="mb-3 text-xs tracking-wide opacity-70">{designConfig.dateLine}</p>
-              )}
-
-              {designConfig.salutation ? (
-                <p
-                  className={`text-xl italic sm:text-2xl ${FONT_CLASS_MAP[designConfig.fontFamily]}`}
-                >
-                  {designConfig.salutation}
-                </p>
-              ) : (
-                recipientName && (
-                  <p className="font-['Caveat'] text-2xl opacity-85 sm:text-3xl">
-                    {t('recipient.dear')} {recipientName},
-                  </p>
-                )
-              )}
-
-              <h1
-                className={`mt-1 text-2xl font-bold sm:text-3xl ${
-                  FONT_CLASS_MAP[designConfig.fontFamily]
-                }`}
-              >
-                {title}
-              </h1>
-
-              {/* Sanitized Letter Body */}
-              <div
-                className={`dearly-prose mt-6 ${FONT_CLASS_MAP[designConfig.fontFamily]} ${
-                  FONT_SIZE_MAP[designConfig.fontSize]
-                }`}
-                dangerouslySetInnerHTML={{ __html: cleanHtml }}
-              />
-
-              {/* Photos */}
-              {photos.length > 0 && (
-                <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                  {photos.map((photo) =>
-                    photo.signedUrl ? (
-                      <figure
-                        key={photo.id}
-                        className="overflow-hidden rounded-2xl border border-black/10 bg-white/60 p-2 shadow-xs"
-                      >
-                        <img
-                          src={photo.signedUrl}
-                          alt={photo.original_filename || 'Letter photo'}
-                          className="h-52 w-full rounded-xl object-cover"
-                          onError={() => setMediaError(true)}
-                        />
-                      </figure>
-                    ) : null
+                <div className="mb-4 flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <OrnamentHeader ornament={designConfig.ornament} color={designConfig.sealColor} />
+                  </div>
+                  {designConfig.showStamp !== false && (
+                    <PostageStamp ornament={designConfig.ornament} sealColor={designConfig.sealColor} />
                   )}
                 </div>
-              )}
 
-              {/* Voice Notes */}
-              {voiceNotes.length > 0 && (
-                <div className="mt-8 space-y-3 rounded-2xl border border-black/10 bg-black/5 p-4">
-                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
-                    <Mic className="h-3.5 w-3.5" />
-                    {t('recipient.voiceTitle')}
+                {designConfig.dateLine && (
+                  <p className="mb-3 text-xs tracking-wide opacity-70">{designConfig.dateLine}</p>
+                )}
+
+                {designConfig.salutation ? (
+                  <p
+                    className={`text-xl italic sm:text-2xl ${FONT_CLASS_MAP[designConfig.fontFamily]}`}
+                  >
+                    {designConfig.salutation}
                   </p>
-                  {voiceNotes.map((v) =>
-                    v.signedUrl ? (
-                      <div key={v.id} className="space-y-1">
-                        <audio
-                          controls
-                          src={v.signedUrl}
-                          className="w-full"
-                          onPlay={() => onAudioPlayed?.()}
-                          onError={() => setMediaError(true)}
-                        />
-                        {v.duration_seconds ? (
-                          <p className="text-[11px] opacity-70">
-                            {v.original_filename} · {formatDuration(v.duration_seconds)}
-                          </p>
-                        ) : null}
-                      </div>
-                    ) : null
-                  )}
-                </div>
-              )}
-
-              {/* Signature */}
-              {(designConfig.closingLine || designConfig.signature) && (
-                <div className="mt-10 border-t border-current/15 pt-5 text-right">
-                  {designConfig.closingLine && (
-                    <p className="text-xs opacity-75">{designConfig.closingLine}</p>
-                  )}
-                  {designConfig.signature && (
-                    <p className="mt-1 font-['Caveat'] text-2xl sm:text-3xl">
-                      {designConfig.signature}
+                ) : (
+                  recipientName && (
+                    <p className="font-['Caveat'] text-2xl opacity-85 sm:text-3xl">
+                      {t('recipient.dear')} {recipientName},
                     </p>
-                  )}
-                </div>
-              )}
+                  )
+                )}
+
+                <h1
+                  className={`mt-1 text-2xl font-bold sm:text-3xl ${
+                    FONT_CLASS_MAP[designConfig.fontFamily]
+                  }`}
+                >
+                  {title}
+                </h1>
+
+                {/* Sanitized Letter Body */}
+                <div
+                  className={`dearly-prose mt-6 ${FONT_CLASS_MAP[designConfig.fontFamily]} ${
+                    FONT_SIZE_MAP[designConfig.fontSize]
+                  }`}
+                  dangerouslySetInnerHTML={{ __html: cleanHtml }}
+                />
+
+                {/* Photos (Polaroid Washi-Tape) */}
+                {photos.length > 0 && (
+                  <div className="mt-8 grid gap-6 sm:grid-cols-2">
+                    {photos.map((photo, idx) =>
+                      photo.signedUrl ? (
+                        <PolaroidPhoto
+                          key={photo.id}
+                          src={photo.signedUrl}
+                          alt={photo.original_filename || 'Kenangan'}
+                          index={idx}
+                          onError={() => setMediaError(true)}
+                        />
+                      ) : null
+                    )}
+                  </div>
+                )}
+
+                {/* Voice Notes */}
+                {voiceNotes.length > 0 && (
+                  <div className="mt-8 space-y-3 rounded-2xl border border-black/10 bg-black/5 p-4">
+                    <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
+                      <Mic className="h-3.5 w-3.5" />
+                      {t('recipient.voiceTitle')}
+                    </p>
+                    {voiceNotes.map((v) =>
+                      v.signedUrl ? (
+                        <div key={v.id} className="space-y-1">
+                          <audio
+                            controls
+                            src={v.signedUrl}
+                            className="w-full"
+                            onPlay={() => onAudioPlayed?.()}
+                            onError={() => setMediaError(true)}
+                          />
+                          {v.duration_seconds ? (
+                            <p className="text-[11px] opacity-70">
+                              {v.original_filename} · {formatDuration(v.duration_seconds)}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null
+                    )}
+                  </div>
+                )}
+
+                {/* Signature & P.S. */}
+                {(designConfig.closingLine || designConfig.signature || designConfig.postscript) && (
+                  <div className="mt-10 flex flex-col-reverse items-start justify-between gap-4 border-t border-current/15 pt-5 sm:flex-row sm:items-end">
+                    {designConfig.postscript ? (
+                      <p className="font-['Caveat'] text-lg opacity-80 sm:max-w-xs">
+                        {designConfig.postscript}
+                      </p>
+                    ) : (
+                      <span />
+                    )}
+                    <div className="w-full text-right sm:w-auto">
+                      {designConfig.closingLine && (
+                        <p className="text-xs opacity-75">{designConfig.closingLine}</p>
+                      )}
+                      {designConfig.signature && (
+                        <p className="mt-1 font-['Caveat'] text-2xl sm:text-3xl">
+                          {designConfig.signature}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.article>
         )}

@@ -39,6 +39,12 @@ import { RichTextEditor } from './RichTextEditor';
 import { VoiceRecorder } from '../media/VoiceRecorder';
 import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import {
+  CornerOrnaments,
+  PaperGrainOverlay,
+  PolaroidPhoto,
+  PostageStamp,
+} from '@/components/shared/StationeryDecor';
 import { formatDate } from '@/lib/utils';
 
 type ComposeTab = 'compose' | 'media' | 'share';
@@ -66,6 +72,9 @@ export function LetterEditorPage() {
     salutation: 'Untukmu, di setiap senja yang kita lalui,',
     closingLine: 'Dengan seluruh rindu dan kasih,',
     signature: 'Ardian',
+    postscript: '',
+    showStamp: true,
+    showCorners: true,
   });
   const [media, setMedia] = useState<LetterMedia[]>([]);
 
@@ -266,6 +275,7 @@ export function LetterEditorPage() {
       salutation: 'Untuk Nadia, di setiap senja yang kita lalui,',
       closingLine: 'Dengan seluruh rindu dan kasih,',
       signature: 'Ardian',
+      postscript: 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.',
     }));
   };
 
@@ -712,6 +722,28 @@ export function LetterEditorPage() {
                       <option value="none">None</option>
                     </select>
                   </div>
+
+                  <label className="inline-flex items-center gap-2 font-medium text-[#5A4A4E]">
+                    <input
+                      type="checkbox"
+                      checked={designConfig.showStamp !== false}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({ ...prev, showStamp: e.target.checked }))
+                      }
+                    />
+                    Tampilkan Perangko &amp; Cap Pos
+                  </label>
+
+                  <label className="inline-flex items-center gap-2 font-medium text-[#5A4A4E]">
+                    <input
+                      type="checkbox"
+                      checked={designConfig.showCorners !== false}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({ ...prev, showCorners: e.target.checked }))
+                      }
+                    />
+                    Ornamen Sudut Kertas
+                  </label>
                 </div>
               )}
             </section>
@@ -853,6 +885,21 @@ export function LetterEditorPage() {
                         className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">
+                      Catatan Tambahan (P.S. — Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={designConfig.postscript ?? ''}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({ ...prev, postscript: e.target.value }))
+                      }
+                      placeholder="P.S. Jangan lupa putar melodi pengiringnya ya."
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                    />
                   </div>
                 </div>
               )}
@@ -1176,11 +1223,19 @@ export function LetterEditorPage() {
               style={{ backgroundColor: designConfig.envelopeColor }}
             >
               <article
-                className="mx-auto rounded-xl p-4 shadow-xl sm:p-5"
+                className="relative mx-auto overflow-hidden rounded-xl p-4 shadow-xl sm:p-5"
                 style={{ backgroundColor: previewPaperBg, color: '#261B1E' }}
               >
-                <div className="rounded-lg border border-[#EAE0D2] px-6 py-7 sm:px-9 sm:py-9">
-                  {/* Top Header & Wax Seal */}
+                <PaperGrainOverlay />
+                <div className="relative rounded-lg border border-[#EAE0D2] px-7 py-8 sm:px-11 sm:py-10">
+                  {designConfig.showCorners !== false && (
+                    <CornerOrnaments
+                      ornament={designConfig.ornament}
+                      color={designConfig.sealColor}
+                    />
+                  )}
+
+                  {/* Top Header, Postage Stamp & Wax Seal */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A2840]">
@@ -1192,11 +1247,19 @@ export function LetterEditorPage() {
                       </p>
                     </div>
 
-                    <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition-colors"
-                      style={{ backgroundColor: designConfig.sealColor }}
-                    >
-                      <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                    <div className="flex items-center gap-3">
+                      {designConfig.showStamp !== false && (
+                        <PostageStamp
+                          ornament={designConfig.ornament}
+                          sealColor={designConfig.sealColor}
+                        />
+                      )}
+                      <div
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition-colors"
+                        style={{ backgroundColor: designConfig.sealColor }}
+                      >
+                        <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                      </div>
                     </div>
                   </div>
 
@@ -1226,16 +1289,16 @@ export function LetterEditorPage() {
                     </p>
                   )}
 
-                  {/* Attached Media Preview Badges */}
+                  {/* Attached Media Preview Badges (Polaroid Washi-Tape) */}
                   {photos.length > 0 && (
-                    <div className="mt-6 grid grid-cols-2 gap-3">
-                      {photos.map((photo) =>
+                    <div className="mt-7 grid gap-5 sm:grid-cols-2">
+                      {photos.map((photo, idx) =>
                         photo.signedUrl ? (
-                          <img
+                          <PolaroidPhoto
                             key={photo.id}
                             src={photo.signedUrl}
-                            alt={photo.original_filename}
-                            className="h-32 w-full rounded-lg object-cover shadow-xs"
+                            alt={photo.original_filename || 'Kenangan'}
+                            index={idx}
                           />
                         ) : null
                       )}
@@ -1261,17 +1324,26 @@ export function LetterEditorPage() {
 
                   <div className="my-6 h-px w-full bg-[#EAE0D2]" />
 
-                  {/* Live Sign-off */}
-                  <div className="text-right">
-                    <p className="text-xs text-[#6E5D60]">
-                      {designConfig.closingLine || 'Dengan seluruh rindu dan kasih,'}
-                    </p>
-                    <p
-                      className="mt-1 text-xl italic text-[#7A2840]"
-                      style={{ fontFamily: designConfig.fontFamily }}
-                    >
-                      {designConfig.signature || 'Dearly'}
-                    </p>
+                  {/* Live Sign-off & P.S. */}
+                  <div className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row sm:items-end">
+                    {designConfig.postscript ? (
+                      <p className="font-['Caveat'] text-base text-[#6E5D60] sm:max-w-xs">
+                        {designConfig.postscript}
+                      </p>
+                    ) : (
+                      <span />
+                    )}
+                    <div className="w-full text-right sm:w-auto">
+                      <p className="text-xs text-[#6E5D60]">
+                        {designConfig.closingLine || 'Dengan seluruh rindu dan kasih,'}
+                      </p>
+                      <p
+                        className="mt-1 text-xl italic text-[#7A2840]"
+                        style={{ fontFamily: designConfig.fontFamily }}
+                      >
+                        {designConfig.signature || 'Dearly'}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </article>

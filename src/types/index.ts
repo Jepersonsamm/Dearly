@@ -43,6 +43,9 @@ export interface LetterDesignConfig {
   dateLine?: string;
   salutation?: string;
   closingLine?: string;
+  postscript?: string;
+  showStamp?: boolean;
+  showCorners?: boolean;
   musicVolume?: number;
 }
 

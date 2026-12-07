@@ -5,6 +5,7 @@ import { Eye, Lock, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { PaperGrainOverlay } from '@/components/shared/StationeryDecor';
 
 export function TemplatesPage() {
   const { t } = useTranslation();
@@ -86,14 +87,25 @@ export function TemplatesPage() {
 
                   {/* Centered Mini Stationery Paper Card */}
                   <div
-                    className="flex w-52 flex-col items-center justify-center rounded-xl border border-black/5 px-5 py-5 text-center shadow-sm transition-transform duration-200 group-hover:scale-[1.02]"
+                    className="relative flex w-54 flex-col items-center justify-center overflow-hidden rounded-xl border border-[#E5D7C6] px-5 py-5 text-center shadow-sm transition-transform duration-200 group-hover:scale-[1.02]"
                     style={{
                       backgroundColor: cardPaperBg,
                       color: '#261B1E',
                     }}
                   >
+                    <PaperGrainOverlay />
+                    {/* Subtle inner frame + miniature stamp */}
                     <div
-                      className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-full shadow-xs"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-2 rounded-lg border border-black/5"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-3.5 top-3.5 h-4 w-3.5 rounded-xs border border-dashed opacity-45"
+                      style={{ borderColor: tpl.design_config.sealColor }}
+                    />
+                    <div
+                      className="relative mb-2.5 flex h-8 w-8 items-center justify-center rounded-full shadow-xs"
                       style={{ backgroundColor: tpl.design_config.sealColor }}
                     >
                       <Mail className="h-3.5 w-3.5 text-white" aria-hidden="true" />

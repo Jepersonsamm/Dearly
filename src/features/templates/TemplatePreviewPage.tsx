@@ -5,6 +5,11 @@ import { ArrowLeft, Heart, Lock, PenLine } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import {
+  CornerOrnaments,
+  PaperGrainOverlay,
+  PostageStamp,
+} from '@/components/shared/StationeryDecor';
 
 const ENVELOPE_COLOR_LABELS: Record<string, string> = {
   '#F2DCE0': 'Mawar Pucat',
@@ -142,12 +147,18 @@ export function TemplatePreviewPage() {
           style={{ backgroundColor: template.design_config.envelopeColor }}
         >
           <article
-            className="mx-auto max-w-2xl rounded-xl p-4 shadow-xl sm:p-6"
+            className="relative mx-auto max-w-2xl overflow-hidden rounded-xl p-4 shadow-xl sm:p-6"
             style={{ backgroundColor: paperBg, color: '#261B1E' }}
           >
+            <PaperGrainOverlay />
             {/* Inner Stationery Border Frame */}
-            <div className="rounded-lg border border-[#EAE0D2] px-6 py-8 sm:px-10 sm:py-10">
-              {/* Top Meta & Wax Seal */}
+            <div className="relative rounded-lg border border-[#EAE0D2] px-7 py-9 sm:px-12 sm:py-11">
+              <CornerOrnaments
+                ornament={template.design_config.ornament}
+                color={template.design_config.sealColor}
+              />
+
+              {/* Top Meta, Postage Stamp & Wax Seal */}
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A2840]">
@@ -158,11 +169,17 @@ export function TemplatePreviewPage() {
                   </p>
                 </div>
 
-                <div
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md"
-                  style={{ backgroundColor: template.design_config.sealColor }}
-                >
-                  <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                <div className="flex items-center gap-3">
+                  <PostageStamp
+                    ornament={template.design_config.ornament}
+                    sealColor={template.design_config.sealColor}
+                  />
+                  <div
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md"
+                    style={{ backgroundColor: template.design_config.sealColor }}
+                  >
+                    <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                  </div>
                 </div>
               </div>
 
@@ -220,17 +237,25 @@ export function TemplatePreviewPage() {
 
               <div className="my-7 h-px w-full bg-[#EAE0D2]" />
 
-              {/* Sign-off */}
-              <div className="text-right">
-                <p className="text-xs text-[#6E5D60]">
-                  {template.design_config.signature || t('templates.sampleSignOff')}
+              {/* Sign-off & P.S. */}
+              <div className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row sm:items-end">
+                <p className="font-['Caveat'] text-base text-[#6E5D60] sm:max-w-xs">
+                  {isEn
+                    ? 'P.S. Don’t forget to play the music while reading this.'
+                    : 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.'}
                 </p>
-                <p
-                  className="mt-1 text-xl italic text-[#7A2840]"
-                  style={{ fontFamily: template.design_config.fontFamily }}
-                >
-                  Ardian
-                </p>
+
+                <div className="w-full text-right sm:w-auto">
+                  <p className="text-xs text-[#6E5D60]">
+                    {template.design_config.signature || t('templates.sampleSignOff')}
+                  </p>
+                  <p
+                    className="mt-1 text-xl italic text-[#7A2840]"
+                    style={{ fontFamily: template.design_config.fontFamily }}
+                  >
+                    Ardian
+                  </p>
+                </div>
               </div>
             </div>
           </article>
