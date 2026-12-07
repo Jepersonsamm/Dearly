@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Archive,
   Ban,
+  Crown,
   ExternalLink,
   Heart,
   PenLine,
@@ -12,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { LetterStatus } from '@/types';
@@ -29,8 +31,10 @@ const STATUSES: Array<LetterStatus | 'all'> = [
 
 export function LettersListPage() {
   const { t, i18n } = useTranslation();
-  const { profile } = useAuthStore();
+  const { profile, subscription } = useAuthStore();
   const queryClient = useQueryClient();
+  const limits = getEffectiveLimits(subscription);
+  const isPlus = isPlusSubscription(subscription);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<LetterStatus | 'all'>('all');
 
@@ -83,17 +87,26 @@ export function LettersListPage() {
   };
 
   const lang = i18n.language === 'en' ? 'en' : 'id';
+  const quotaReached = limits.max_letters >= 0 && letters.length >= limits.max_letters;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-serif text-3xl font-bold text-[#2C1E21]">{t('letters.title')}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="font-serif text-3xl font-bold text-[#2C1E21]">{t('letters.title')}</h1>
+          <Link
+            to="/pricing"
+            className="rounded-full border border-[#DFD3C3] bg-white px-3 py-1 text-xs font-semibold text-[#5C4B4E]"
+          >
+            {isPlus ? 'Dearly Plus' : `${letters.length}/${limits.max_letters} (Free)`}
+          </Link>
+        </div>
         <Link
-          to="/letters/create"
+          to={quotaReached ? '/pricing' : '/letters/create'}
           className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#6D2135]"
         >
-          <PenLine className="h-4 w-4" />
-          {t('nav.createLetter')}
+          {quotaReached ? <Crown className="h-4 w-4 text-[#F2D08A]" /> : <PenLine className="h-4 w-4" />}
+          {quotaReached ? 'Upgrade Dearly Plus' : t('nav.createLetter')}
         </Link>
       </div>
 

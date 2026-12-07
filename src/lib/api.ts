@@ -345,6 +345,9 @@ export const api = {
       body: params,
     });
     if (error) throw new Error(error.message);
+    if ((data as { error?: string })?.error) {
+      throw new Error((data as { error: string }).error);
+    }
     return data as { letter: Letter; shareToken: string };
   },
 
@@ -439,8 +442,13 @@ export const api = {
       .select('*, plan:subscription_plans(*)')
       .eq('user_id', userId)
       .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle();
-    return (data as Subscription) ?? null;
+    const sub = (data as Subscription) ?? null;
+    if (!sub) return null;
+    if (sub.ends_at && new Date(sub.ends_at).getTime() <= Date.now()) return null;
+    return sub;
   },
 
   async simulateUpgradePremium(userId: string): Promise<Subscription | null> {

@@ -41,6 +41,26 @@ Deno.serve(async (req) => {
     const scheduleDate = scheduledAt ? new Date(scheduledAt) : null;
     const isScheduled = scheduleDate !== null && scheduleDate.getTime() > now.getTime();
 
+    if (isScheduled) {
+      const { data: activeSub } = await adminClient
+        .from('subscriptions')
+        .select('id, ends_at, plan:subscription_plans(feature_limits)')
+        .eq('user_id', user.id)
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const notExpired = !activeSub?.ends_at || new Date(activeSub.ends_at).getTime() > now.getTime();
+      const allowScheduled =
+        Boolean(activeSub && notExpired) &&
+        Boolean((activeSub?.plan as { feature_limits?: { scheduled_send?: boolean } } | null)?.feature_limits?.scheduled_send);
+
+      if (!allowScheduled) {
+        return jsonResponse({ error: 'Scheduled publishing requires Dearly Plus' }, 403);
+      }
+    }
+
     const updatePayload: Record<string, unknown> = {
       share_token_hash: shareTokenHash,
       password_hash: passwordHash,

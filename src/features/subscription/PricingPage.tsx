@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Check, Crown } from 'lucide-react';
 import { api } from '@/lib/api';
+import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { formatCurrencyIDR } from '@/lib/utils';
 
@@ -16,7 +17,7 @@ export function PricingPage() {
     queryFn: () => api.listPlans(),
   });
 
-  const activePlanCode = subscription?.plan?.code ?? 'free';
+  const activePlanCode = isPlusSubscription(subscription) ? 'premium' : 'free';
 
   const handleUpgrade = async () => {
     if (!profile) {

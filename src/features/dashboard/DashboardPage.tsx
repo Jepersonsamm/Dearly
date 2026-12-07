@@ -1,16 +1,19 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Eye, Heart, Mail, PenLine, Send, Sparkles } from 'lucide-react';
+import { Crown, Eye, Heart, Mail, PenLine, Send, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatDate } from '@/lib/utils';
 
 export function DashboardPage() {
   const { t, i18n } = useTranslation();
-  const { profile } = useAuthStore();
+  const { profile, subscription } = useAuthStore();
   const queryClient = useQueryClient();
+  const limits = getEffectiveLimits(subscription);
+  const isPlus = isPlusSubscription(subscription);
 
   const { data: letters = [], isLoading } = useQuery({
     queryKey: ['letters', profile?.id],
@@ -43,22 +46,39 @@ export function DashboardPage() {
     { label: t('dashboard.totalViews'), value: totalViews, icon: Eye },
   ];
 
+  const quotaReached = limits.max_letters >= 0 && letters.length >= limits.max_letters;
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl font-bold text-[#2C1E21]">
-            {t('dashboard.welcome', { name: profile?.display_name || 'Writer' })}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-serif text-3xl font-bold text-[#2C1E21]">
+              {t('dashboard.welcome', { name: profile?.display_name || 'Writer' })}
+            </h1>
+            <Link
+              to="/pricing"
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
+                isPlus
+                  ? 'bg-[#C59B48]/20 text-[#8C6821]'
+                  : 'border border-[#DFD3C3] bg-white text-[#5C4B4E]'
+              }`}
+            >
+              {isPlus && <Crown className="h-3.5 w-3.5 text-[#C59B48]" />}
+              {isPlus
+                ? 'Dearly Plus'
+                : `Free (${letters.length}/${limits.max_letters})`}
+            </Link>
+          </div>
           <p className="mt-1 text-sm text-[#6E5D60]">{t('dashboard.subtitle')}</p>
         </div>
 
         <Link
-          to="/letters/create"
+          to={quotaReached ? '/pricing' : '/letters/create'}
           className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#6D2135]"
         >
-          <Sparkles className="h-4 w-4" />
-          {t('nav.createLetter')}
+          {quotaReached ? <Crown className="h-4 w-4 text-[#F2D08A]" /> : <Sparkles className="h-4 w-4" />}
+          {quotaReached ? 'Upgrade ke Dearly Plus' : t('nav.createLetter')}
         </Link>
       </div>
 

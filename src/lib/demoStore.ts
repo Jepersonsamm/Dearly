@@ -18,6 +18,7 @@ import {
   sha256Hex,
   verifyPasswordLocal,
 } from './crypto';
+import { FREE_FEATURE_LIMITS } from './planLimits';
 import { sanitizeLetterHtml } from './sanitize';
 
 const STORAGE_KEY = 'dearly_demo_db_v1';
@@ -380,6 +381,19 @@ function saveDb(db: DemoDB) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
 }
 
+function getLimitsForUser(db: DemoDB, userId: string): SubscriptionPlan['feature_limits'] {
+  const now = Date.now();
+  const activeSub = db.subscriptions.find(
+    (s) =>
+      s.user_id === userId &&
+      s.status === 'active' &&
+      (!s.ends_at || new Date(s.ends_at).getTime() > now)
+  );
+  if (!activeSub) return FREE_FEATURE_LIMITS;
+  const plan = db.plans.find((p) => p.id === activeSub.plan_id);
+  return plan ? { ...FREE_FEATURE_LIMITS, ...plan.feature_limits } : FREE_FEATURE_LIMITS;
+}
+
 function processScheduledAndExpired(db: DemoDB): boolean {
   const now = Date.now();
   let changed = false;
@@ -503,6 +517,23 @@ export const demoStore = {
     }
   ): Promise<Letter> {
     const db = await getDb();
+    const limits = getLimitsForUser(db, userId);
+    const userLetters = db.letters.filter((l) => l.user_id === userId);
+    if (limits.max_letters >= 0 && userLetters.length >= limits.max_letters) {
+      throw new Error(`Batas maksimal ${limits.max_letters} surat untuk paket Free tercapai.`);
+    }
+    if (payload.template_id) {
+      const tpl = db.templates.find((t) => t.id === payload.template_id);
+      if (tpl?.is_premium && !limits.premium_templates) {
+        throw new Error('Template ini memerlukan paket Dearly Plus.');
+      }
+    }
+    if (payload.music_track_id) {
+      const trk = db.musicTracks.find((m) => m.id === payload.music_track_id);
+      if (trk?.is_premium && !limits.premium_templates) {
+        throw new Error('Track musik ini memerlukan paket Dearly Plus.');
+      }
+    }
     const now = new Date().toISOString();
     const letter: Letter = {
       id: `ltr-${crypto.randomUUID()}`,
@@ -552,6 +583,19 @@ export const demoStore = {
     const db = await getDb();
     const letter = db.letters.find((l) => l.id === letterId && l.user_id === userId);
     if (!letter) throw new Error('Letter not found');
+    const limits = getLimitsForUser(db, userId);
+    if (patch.template_id && patch.template_id !== letter.template_id) {
+      const tpl = db.templates.find((t) => t.id === patch.template_id);
+      if (tpl?.is_premium && !limits.premium_templates) {
+        throw new Error('Template ini memerlukan paket Dearly Plus.');
+      }
+    }
+    if (patch.music_track_id && patch.music_track_id !== letter.music_track_id) {
+      const trk = db.musicTracks.find((m) => m.id === patch.music_track_id);
+      if (trk?.is_premium && !limits.premium_templates) {
+        throw new Error('Track musik ini memerlukan paket Dearly Plus.');
+      }
+    }
     if (patch.content !== undefined) {
       patch.content = sanitizeLetterHtml(patch.content);
     }
@@ -650,6 +694,10 @@ export const demoStore = {
     const now = new Date();
     const scheduleDate = params.scheduledAt ? new Date(params.scheduledAt) : null;
     const isScheduled = scheduleDate !== null && scheduleDate.getTime() > now.getTime();
+    const limits = getLimitsForUser(db, userId);
+    if (isScheduled && !limits.scheduled_send) {
+      throw new Error('Pengiriman terjadwal memerlukan paket Dearly Plus.');
+    }
 
     letter.share_token_hash = tokenHash;
     letter.password_hash = passwordHash;
@@ -808,7 +856,13 @@ export const demoStore = {
 
   async getUserSubscription(userId: string): Promise<Subscription | null> {
     const db = await getDb();
-    const sub = db.subscriptions.find((s) => s.user_id === userId && s.status === 'active');
+    const now = Date.now();
+    const sub = db.subscriptions.find(
+      (s) =>
+        s.user_id === userId &&
+        s.status === 'active' &&
+        (!s.ends_at || new Date(s.ends_at).getTime() > now)
+    );
     if (!sub) return null;
     const plan = db.plans.find((p) => p.id === sub.plan_id);
     return { ...sub, plan };

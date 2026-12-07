@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   Check,
   Copy,
+  Crown,
   Eye,
   ImagePlus,
   Lock,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getEffectiveLimits } from '@/lib/planLimits';
 import { stripHtml } from '@/lib/sanitize';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
@@ -70,7 +72,10 @@ export function LetterEditorPage() {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [editorError, setEditorError] = useState<string | null>(null);
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
+
+  const limits = getEffectiveLimits(subscription);
 
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
   const isLoadedRef = useRef(false);
@@ -84,6 +89,12 @@ export function LetterEditorPage() {
   const { data: musicTracks = [] } = useQuery({
     queryKey: ['musicTracks'],
     queryFn: () => api.listMusicTracks(false),
+  });
+
+  const { data: userLetters = [] } = useQuery({
+    queryKey: ['letters', profile?.id],
+    queryFn: () => api.listLetters(profile!.id),
+    enabled: Boolean(profile) && !id,
   });
 
   const { data: events = [] } = useQuery({
@@ -133,13 +144,17 @@ export function LetterEditorPage() {
       if (tplParam && templates.length > 0) {
         const tpl = templates.find((x) => x.id === tplParam);
         if (tpl) {
-          setTemplateId(tpl.id);
-          setDesignConfig({ ...DEFAULT_DESIGN_CONFIG, ...tpl.design_config });
+          if (tpl.is_premium && !limits.premium_templates) {
+            setEditorError(`Template "${tpl.name}" khusus untuk paket Dearly Plus.`);
+          } else {
+            setTemplateId(tpl.id);
+            setDesignConfig({ ...DEFAULT_DESIGN_CONFIG, ...tpl.design_config });
+          }
         }
       }
       isLoadedRef.current = true;
     }
-  }, [id, profile, templates.length]);
+  }, [id, profile, templates.length, limits.premium_templates]);
 
   const ensureLetterCreated = async (): Promise<string> => {
     if (!profile) throw new Error('Not authenticated');
@@ -161,7 +176,10 @@ export function LetterEditorPage() {
 
   const handleSave = async (silent = false) => {
     if (!profile) return;
-    if (!silent) setSaving(true);
+    if (!silent) {
+      setSaving(true);
+      setEditorError(null);
+    }
     try {
       if (!letterId) {
         await ensureLetterCreated();
@@ -178,6 +196,8 @@ export function LetterEditorPage() {
       }
       setSavedLabel(t('editor.savedAt'));
       queryClient.invalidateQueries({ queryKey: ['letters', profile.id] });
+    } catch (err) {
+      if (!silent) setEditorError((err as Error).message);
     } finally {
       if (!silent) setSaving(false);
     }
@@ -195,8 +215,10 @@ export function LetterEditorPage() {
     };
   }, [title, recipientName, content, designConfig, musicTrackId]);
 
-  const maxPhotos = subscription?.plan?.feature_limits?.max_photos_per_letter ?? 2;
-  const maxVoiceSeconds = subscription?.plan?.feature_limits?.max_voice_seconds ?? 60;
+  const maxPhotos = limits.max_photos_per_letter;
+  const maxVoiceSeconds = limits.max_voice_seconds;
+  const letterQuotaReached =
+    !letterId && limits.max_letters >= 0 && userLetters.length >= limits.max_letters;
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -319,6 +341,32 @@ export function LetterEditorPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      {letterQuotaReached && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          <div className="flex items-center gap-2.5">
+            <Crown className="h-5 w-5 text-[#C59B48]" />
+            <span>
+              Kuota surat paket Free sudah penuh ({userLetters.length}/{limits.max_letters} surat). Tingkatkan ke Dearly Plus untuk surat tanpa batas.
+            </span>
+          </div>
+          <Link
+            to="/pricing"
+            className="rounded-full bg-[#8B2E46] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#6D2135]"
+          >
+            Lihat Dearly Plus
+          </Link>
+        </div>
+      )}
+
+      {editorError && (
+        <div className="mb-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+          <span>{editorError}</span>
+          <Link to="/pricing" className="font-semibold underline">
+            Dearly Plus →
+          </Link>
+        </div>
+      )}
+
       {/* Top Toolbar */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5D7C6] bg-white px-4 py-3 shadow-xs">
         <div className="flex items-center gap-3">
@@ -695,37 +743,57 @@ export function LetterEditorPage() {
                       {t('editor.noMusic')}
                     </button>
 
-                    {musicTracks.map((trk) => (
-                      <div
-                        key={trk.id}
-                        className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
-                          musicTrackId === trk.id
-                            ? 'border-[#8B2E46] bg-[#FAF6F0]'
-                            : 'border-[#EAE0D2]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setMusicTrackId(trk.id)}
-                          className="flex-1 text-left"
+                    {musicTracks.map((trk) => {
+                      const locked = trk.is_premium && !limits.premium_templates;
+                      return (
+                        <div
+                          key={trk.id}
+                          className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
+                            musicTrackId === trk.id
+                              ? 'border-[#8B2E46] bg-[#FAF6F0]'
+                              : 'border-[#EAE0D2]'
+                          }`}
                         >
-                          <p className="font-semibold text-[#2C1E21]">{trk.title}</p>
-                          <p className="text-[11px] text-[#6E5D60]">{trk.artist}</p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleTrackPreview(trk.id, trk.storage_path)}
-                          className="ml-2 rounded-full bg-white p-1.5 text-[#8B2E46] shadow-xs"
-                          title="Preview audio"
-                        >
-                          {playingTrackId === trk.id ? (
-                            <Square className="h-3 w-3 fill-current" />
-                          ) : (
-                            <Play className="h-3 w-3 fill-current" />
-                          )}
-                        </button>
-                      </div>
-                    ))}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (locked) {
+                                setMediaError(
+                                  `Track "${trk.title}" khusus untuk paket Dearly Plus.`
+                                );
+                                return;
+                              }
+                              setMediaError(null);
+                              setMusicTrackId(trk.id);
+                            }}
+                            className="flex-1 text-left"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-semibold text-[#2C1E21]">{trk.title}</p>
+                              {trk.is_premium && (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6821]">
+                                  <Crown className="h-2.5 w-2.5" />
+                                  Plus
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#6E5D60]">{trk.artist}</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleTrackPreview(trk.id, trk.storage_path)}
+                            className="ml-2 rounded-full bg-white p-1.5 text-[#8B2E46] shadow-xs"
+                            title="Preview audio"
+                          >
+                            {playingTrackId === trk.id ? (
+                              <Square className="h-3 w-3 fill-current" />
+                            ) : (
+                              <Play className="h-3 w-3 fill-current" />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -800,14 +868,26 @@ export function LetterEditorPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                    {t('editor.scheduledAt')}
-                  </label>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="font-semibold text-[#5C4B4E]">
+                      {t('editor.scheduledAt')}
+                    </label>
+                    {!limits.scheduled_send && (
+                      <Link
+                        to="/pricing"
+                        className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821] hover:underline"
+                      >
+                        <Crown className="h-2.5 w-2.5" />
+                        Dearly Plus
+                      </Link>
+                    )}
+                  </div>
                   <input
                     type="datetime-local"
-                    value={scheduledAt}
+                    disabled={!limits.scheduled_send}
+                    value={limits.scheduled_send ? scheduledAt : ''}
                     onChange={(e) => setScheduledAt(e.target.value)}
-                    className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2"
+                    className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
                   />
                 </div>
 

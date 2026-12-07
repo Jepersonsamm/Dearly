@@ -89,4 +89,76 @@ describe('Dearly PRD acceptance criteria (demoStore)', () => {
 
     await expect(demoStore.getPublicLetter(published.shareToken)).rejects.toThrow('expired');
   });
+
+  it('enforces Free plan limits and unlocks features after upgrading to Dearly Plus', async () => {
+    const user = await demoStore.signUp('free@dearly.app', 'secret123', 'Free User', 'id');
+
+    // Free user cannot use premium template, premium music, or scheduled send
+    await expect(
+      demoStore.createLetter(user.id, {
+        title: 'Plus Template',
+        recipient_name: 'Sari',
+        content: '<p>Hi</p>',
+        template_id: 'tpl-midnight',
+        design_config: DEFAULT_DESIGN_CONFIG,
+      })
+    ).rejects.toThrow();
+
+    await expect(
+      demoStore.createLetter(user.id, {
+        title: 'Plus Track',
+        recipient_name: 'Sari',
+        content: '<p>Hi</p>',
+        music_track_id: 'trk-midnight-lullaby',
+        design_config: DEFAULT_DESIGN_CONFIG,
+      })
+    ).rejects.toThrow();
+
+    let lastLetterId = '';
+    for (let i = 0; i < 10; i++) {
+      const created = await demoStore.createLetter(user.id, {
+        title: `Letter ${i + 1}`,
+        recipient_name: 'Sari',
+        content: '<p>Hi</p>',
+        design_config: DEFAULT_DESIGN_CONFIG,
+      });
+      lastLetterId = created.id;
+    }
+
+    // 11th letter blocked for Free
+    await expect(
+      demoStore.createLetter(user.id, {
+        title: 'Letter 11',
+        recipient_name: 'Sari',
+        content: '<p>Hi</p>',
+        design_config: DEFAULT_DESIGN_CONFIG,
+      })
+    ).rejects.toThrow();
+
+    // Scheduled send blocked for Free
+    await expect(
+      demoStore.publishLetter(user.id, {
+        letterId: lastLetterId,
+        scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
+      })
+    ).rejects.toThrow();
+
+    // Upgrade to Dearly Plus unlocks everything
+    await demoStore.simulateUpgradePremium(user.id);
+    const letter11 = await demoStore.createLetter(user.id, {
+      title: 'Letter 11 Plus',
+      recipient_name: 'Sari',
+      content: '<p>Hi</p>',
+      template_id: 'tpl-midnight',
+      music_track_id: 'trk-midnight-lullaby',
+      design_config: DEFAULT_DESIGN_CONFIG,
+    });
+    expect(letter11.template_id).toBe('tpl-midnight');
+
+    const scheduled = await demoStore.publishLetter(user.id, {
+      letterId: letter11.id,
+      scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
+    });
+    expect(scheduled.letter.status).toBe('scheduled');
+  });
 });

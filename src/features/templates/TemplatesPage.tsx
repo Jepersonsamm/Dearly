@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Crown, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
+import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 
 export function TemplatesPage() {
@@ -15,7 +16,7 @@ export function TemplatesPage() {
     queryFn: () => api.listTemplates(false),
   });
 
-  const isPlus = subscription?.plan?.code === 'premium';
+  const isPlus = isPlusSubscription(subscription);
 
   const handleUseTemplate = (templateId: string, isPremium: boolean) => {
     if (!profile) {
