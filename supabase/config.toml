@@ -27,7 +27,7 @@ enabled = true
 file_size_limit = "25MiB"
 
 [functions.publish-letter]
-verify_jwt = true
+verify_jwt = false
 
 [functions.get-public-letter]
 verify_jwt = false

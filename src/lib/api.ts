@@ -11,7 +11,7 @@ import {
   Subscription,
   SubscriptionPlan,
 } from '@/types';
-import { demoStore } from './demoStore';
+import { DEFAULT_DESIGN_CONFIG, demoStore } from './demoStore';
 import { sanitizeLetterHtml } from './sanitize';
 import { isSupabaseConfigured, supabase } from './supabase';
 
@@ -350,6 +350,44 @@ export const api = {
 
   async getPublicLetter(token: string): Promise<PublicLetterResponse> {
     if (!supabase) return demoStore.getPublicLetter(token);
+    if (token === 'demo-love-letter') {
+      try {
+        const { data, error } = await supabase.functions.invoke('get-public-letter', {
+          body: { token },
+        });
+        if (!error && data && !(data as { error?: string }).error) {
+          return data as PublicLetterResponse;
+        }
+      } catch {
+        // Fallback to built-in landing showcase letter when running against live Supabase
+      }
+      return {
+        requiresPassword: false,
+        letter: {
+          id: 'showcase-demo-letter',
+          title: 'Untuk Sore yang Selalu Kutunggu',
+          recipient_name: 'Raka Pratama',
+          content:
+            '<p>Halo Raka,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
+          design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Nadia' },
+          published_at: new Date().toISOString(),
+          view_count: 1,
+          max_views: null,
+        },
+        media: [],
+        musicTrack: {
+          id: 'trk-piano-rain',
+          title: 'Letters in Rain (Piano)',
+          artist: 'Dearly Studio',
+          storage_path: 'builtin/piano-rain',
+          duration_seconds: 120,
+          is_premium: false,
+          is_active: true,
+          created_at: new Date().toISOString(),
+        },
+      };
+    }
+
     const { data, error } = await supabase.functions.invoke('get-public-letter', {
       body: { token },
     });
@@ -377,9 +415,10 @@ export const api = {
     eventType: 'envelope_opened' | 'audio_played' | 'letter_viewed'
   ): Promise<void> {
     if (!supabase) return demoStore.logPublicEvent(token, eventType);
+    if (token === 'demo-love-letter') return;
     await supabase.functions.invoke('get-public-letter', {
       body: { token, eventType },
-    });
+    }).catch(() => {});
   },
 
   async listPlans(): Promise<SubscriptionPlan[]> {
