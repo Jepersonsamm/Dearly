@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
       providerReference,
       userId,
       planCode = 'premium',
-      amount = 39000,
+      amount = 20000,
       currency = 'IDR',
       status = 'paid',
     } = payload;

@@ -264,7 +264,7 @@ const SEED_PLANS: SubscriptionPlan[] = [
     id: 'plan-premium',
     name: 'Dearly Plus',
     code: 'premium',
-    price: 39000,
+    price: 20000,
     currency: 'IDR',
     feature_limits: {
       max_letters: -1,

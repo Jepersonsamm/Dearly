@@ -21,7 +21,7 @@ values
   (
     'Dearly Plus',
     'premium',
-    39000,
+    20000,
     'IDR',
     '{
       "max_letters": -1,
