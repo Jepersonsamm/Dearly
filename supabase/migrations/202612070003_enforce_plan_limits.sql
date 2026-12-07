@@ -25,7 +25,7 @@ as $$
       limit 1
     ),
     '{
-      "max_letters": 10,
+      "max_letters": 3,
       "max_photos_per_letter": 2,
       "max_voice_seconds": 60,
       "custom_music_upload": false,
@@ -52,7 +52,7 @@ declare
   v_is_track_premium boolean;
 begin
   v_limits := public.get_user_feature_limits(new.user_id);
-  v_max_letters := coalesce((v_limits ->> 'max_letters')::integer, 10);
+  v_max_letters := coalesce((v_limits ->> 'max_letters')::integer, 3);
   v_allow_premium := coalesce((v_limits ->> 'premium_templates')::boolean, false);
   v_allow_scheduled := coalesce((v_limits ->> 'scheduled_send')::boolean, false);
 

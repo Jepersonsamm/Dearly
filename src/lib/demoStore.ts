@@ -250,7 +250,7 @@ const SEED_PLANS: SubscriptionPlan[] = [
     price: 0,
     currency: 'IDR',
     feature_limits: {
-      max_letters: 10,
+      max_letters: 3,
       max_photos_per_letter: 2,
       max_voice_seconds: 60,
       custom_music_upload: false,

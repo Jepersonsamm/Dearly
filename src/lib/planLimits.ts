@@ -1,7 +1,7 @@
 import { Subscription, SubscriptionPlan } from '@/types';
 
 export const FREE_FEATURE_LIMITS: SubscriptionPlan['feature_limits'] = {
-  max_letters: 10,
+  max_letters: 3,
   max_photos_per_letter: 2,
   max_voice_seconds: 60,
   custom_music_upload: false,

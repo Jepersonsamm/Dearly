@@ -115,7 +115,7 @@ describe('Dearly PRD acceptance criteria (demoStore)', () => {
     ).rejects.toThrow();
 
     let lastLetterId = '';
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 3; i++) {
       const created = await demoStore.createLetter(user.id, {
         title: `Letter ${i + 1}`,
         recipient_name: 'Sari',
@@ -125,10 +125,10 @@ describe('Dearly PRD acceptance criteria (demoStore)', () => {
       lastLetterId = created.id;
     }
 
-    // 11th letter blocked for Free
+    // 4th letter blocked for Free
     await expect(
       demoStore.createLetter(user.id, {
-        title: 'Letter 11',
+        title: 'Letter 4',
         recipient_name: 'Sari',
         content: '<p>Hi</p>',
         design_config: DEFAULT_DESIGN_CONFIG,
@@ -145,18 +145,18 @@ describe('Dearly PRD acceptance criteria (demoStore)', () => {
 
     // Upgrade to Dearly Plus unlocks everything
     await demoStore.simulateUpgradePremium(user.id);
-    const letter11 = await demoStore.createLetter(user.id, {
-      title: 'Letter 11 Plus',
+    const letter4 = await demoStore.createLetter(user.id, {
+      title: 'Letter 4 Plus',
       recipient_name: 'Sari',
       content: '<p>Hi</p>',
       template_id: 'tpl-midnight',
       music_track_id: 'trk-midnight-lullaby',
       design_config: DEFAULT_DESIGN_CONFIG,
     });
-    expect(letter11.template_id).toBe('tpl-midnight');
+    expect(letter4.template_id).toBe('tpl-midnight');
 
     const scheduled = await demoStore.publishLetter(user.id, {
-      letterId: letter11.id,
+      letterId: letter4.id,
       scheduledAt: new Date(Date.now() + 3600_000).toISOString(),
     });
     expect(scheduled.letter.status).toBe('scheduled');
