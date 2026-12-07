@@ -1,26 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowLeft,
   Check,
   Copy,
   Crown,
   Eye,
+  Heart,
   ImagePlus,
   Lock,
+  Mic,
   Music,
-  Palette,
   Play,
   Save,
   Send,
+  Sparkles,
   Square,
   Trash2,
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getEffectiveLimits } from '@/lib/planLimits';
-import { stripHtml } from '@/lib/sanitize';
+import { sanitizeLetterHtml, stripHtml } from '@/lib/sanitize';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -38,7 +41,9 @@ import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatDate } from '@/lib/utils';
 
-type EditorTab = 'design' | 'media' | 'share';
+type ComposeTab = 'compose' | 'media' | 'share';
+
+const SEAL_SWATCHES = ['#8B2E46', '#C59B48', '#4E6557', '#D6A5AC'];
 
 export function LetterEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -55,10 +60,17 @@ export function LetterEditorPage() {
   const [content, setContent] = useState('<p></p>');
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [musicTrackId, setMusicTrackId] = useState<string | null>(null);
-  const [designConfig, setDesignConfig] = useState<LetterDesignConfig>(DEFAULT_DESIGN_CONFIG);
+  const [designConfig, setDesignConfig] = useState<LetterDesignConfig>({
+    ...DEFAULT_DESIGN_CONFIG,
+    dateLine: 'Jakarta, 7 Desember 2026',
+    salutation: 'Untukmu, di setiap senja yang kita lalui,',
+    closingLine: 'Dengan seluruh rindu dan kasih,',
+    signature: 'Ardian',
+  });
   const [media, setMedia] = useState<LetterMedia[]>([]);
 
-  const [activeTab, setActiveTab] = useState<EditorTab>('design');
+  const [activeTab, setActiveTab] = useState<ComposeTab>('compose');
+  const [showAdvancedStyle, setShowAdvancedStyle] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedLabel, setSavedLabel] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -76,7 +88,6 @@ export function LetterEditorPage() {
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
 
   const limits = getEffectiveLimits(subscription);
-
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
   const isLoadedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -141,15 +152,21 @@ export function LetterEditorPage() {
       );
     } else {
       const tplParam = searchParams.get('templateId');
-      if (tplParam && templates.length > 0) {
-        const tpl = templates.find((x) => x.id === tplParam);
-        if (tpl) {
-          if (tpl.is_premium && !limits.premium_templates) {
-            setEditorError(`Template "${tpl.name}" khusus untuk paket Dearly Plus.`);
-          } else {
-            setTemplateId(tpl.id);
-            setDesignConfig({ ...DEFAULT_DESIGN_CONFIG, ...tpl.design_config });
-          }
+      const matchedTpl = tplParam
+        ? templates.find((x) => x.id === tplParam)
+        : templates.find((x) => !x.is_premium);
+      if (matchedTpl) {
+        if (matchedTpl.is_premium && !limits.premium_templates) {
+          setEditorError(`Template "${matchedTpl.name}" khusus untuk paket Dearly Plus.`);
+        } else {
+          setTemplateId(matchedTpl.id);
+          setDesignConfig((prev) => ({
+            ...prev,
+            ...matchedTpl.design_config,
+            dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
+            salutation: prev.salutation || 'Untuk Nadia, di setiap senja yang kita lalui,',
+            closingLine: prev.closingLine || matchedTpl.design_config.signature,
+          }));
         }
       }
       isLoadedRef.current = true;
@@ -213,12 +230,44 @@ export function LetterEditorPage() {
     return () => {
       if (autosaveTimerRef.current) window.clearTimeout(autosaveTimerRef.current);
     };
-  }, [title, recipientName, content, designConfig, musicTrackId]);
+  }, [title, recipientName, content, designConfig, musicTrackId, templateId]);
 
   const maxPhotos = limits.max_photos_per_letter;
   const maxVoiceSeconds = limits.max_voice_seconds;
   const letterQuotaReached =
     !letterId && limits.max_letters >= 0 && userLetters.length >= limits.max_letters;
+
+  const handleSelectTemplate = (tpl: (typeof templates)[number]) => {
+    if (tpl.is_premium && !limits.premium_templates) {
+      setEditorError(`Template "${tpl.name}" khusus untuk paket Dearly Plus.`);
+      return;
+    }
+    setEditorError(null);
+    setTemplateId(tpl.id);
+    setDesignConfig((prev) => ({
+      ...prev,
+      ...tpl.design_config,
+      dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
+      salutation: prev.salutation,
+      closingLine: prev.closingLine || tpl.design_config.signature,
+      signature: prev.signature || 'Ardian',
+    }));
+  };
+
+  const handleFillSample = () => {
+    setTitle('Di Setiap Senja yang Kita Lalui');
+    setRecipientName('Nadia');
+    setContent(
+      '<p>Ada hari-hari ketika kata terasa terlalu singkat untuk menampung betapa tenangnya hatiku setiap kali mendengar suaramu. Di tengah riuhnya kota dan waktu yang terus berlari, namamu selalu menjadi tempat pulang yang paling hangat.</p><p>Terima kasih telah mengajariku bahwa cinta hadir dalam hal-hal sederhana: kopi hangat di pagi hari, genggaman tangan saat hujan turun, dan tawa kecil yang hanya kita berdua mengerti.</p>'
+    );
+    setDesignConfig((prev) => ({
+      ...prev,
+      dateLine: 'Jakarta, 7 Desember 2026',
+      salutation: 'Untuk Nadia, di setiap senja yang kita lalui,',
+      closingLine: 'Dengan seluruh rindu dan kasih,',
+      signature: 'Ardian',
+    }));
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -292,7 +341,7 @@ export function LetterEditorPage() {
       queryClient.invalidateQueries({ queryKey: ['letters', profile.id] });
       queryClient.invalidateQueries({ queryKey: ['letterEvents', activeId] });
     } catch (err) {
-      alert((err as Error).message);
+      setEditorError((err as Error).message);
     } finally {
       setPublishing(false);
     }
@@ -334,259 +383,295 @@ export function LetterEditorPage() {
     navigate('/letters');
   };
 
+  const activeTemplate = templates.find((tpl) => tpl.id === templateId) ?? null;
   const selectedTrack = musicTracks.find((m) => m.id === musicTrackId) ?? null;
   const photos = media.filter((m) => m.media_type === 'image');
   const voices = media.filter((m) => m.media_type === 'voice' || m.media_type === 'audio');
   const lang = i18n.language === 'en' ? 'en' : 'id';
+  const cleanPreviewHtml = useMemo(() => sanitizeLetterHtml(content), [content]);
+
+  const isClassicFont =
+    designConfig.fontFamily === 'Cormorant Garamond' ||
+    designConfig.fontFamily === 'Playfair Display' ||
+    designConfig.fontFamily === 'Lora';
+
+  const isVintagePaper =
+    designConfig.paperStyle === 'paper-vintage' || designConfig.paperStyle === 'paper-midnight';
+  const previewPaperBg = isVintagePaper ? '#F6ECD9' : '#FFFDF9';
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-      {letterQuotaReached && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-900">
-          <div className="flex items-center gap-2.5">
-            <Crown className="h-5 w-5 text-[#C59B48]" />
-            <span>
-              Kuota surat paket Free sudah penuh ({userLetters.length}/{limits.max_letters} surat). Tingkatkan ke Dearly Plus untuk surat tanpa batas.
-            </span>
+    <div className="min-h-[calc(100vh-65px)] bg-[#FAF7F2]">
+      {/* Sub-header Bar matching Stitch */}
+      <div className="border-b border-[#EAE0D2] bg-[#FFFDF9]/95 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-semibold text-[#261B1E] transition hover:border-[#7A2840] hover:text-[#7A2840]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {t('editor.cancel')}
+            </button>
+
+            <h1 className="font-['Fraunces'] text-lg font-semibold text-[#261B1E] sm:text-xl">
+              {letterId ? t('editor.editTitle') : 'Editor Surat Cinta'}
+            </h1>
+
+            {activeTemplate && (
+              <span className="rounded-full border border-[#DFD4C7] bg-[#FAF7F2] px-3 py-0.5 text-[11px] font-medium text-[#5A4A4E]">
+                {activeTemplate.name}
+              </span>
+            )}
+
+            {letterRecord && <StatusBadge status={letterRecord.status} />}
+            {savedLabel && <span className="text-xs text-[#526254]">{savedLabel}</span>}
           </div>
-          <Link
-            to="/pricing"
-            className="rounded-full bg-[#8B2E46] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#6D2135]"
-          >
-            Lihat Dearly Plus
-          </Link>
-        </div>
-      )}
 
-      {editorError && (
-        <div className="mb-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
-          <span>{editorError}</span>
-          <Link to="/pricing" className="font-semibold underline">
-            Dearly Plus →
-          </Link>
-        </div>
-      )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleFillSample}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-semibold text-[#261B1E] transition hover:border-[#7A2840]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#C59B48]" />
+              Isi Contoh
+            </button>
 
-      {/* Top Toolbar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5D7C6] bg-white px-4 py-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <h1 className="font-serif text-xl font-bold text-[#2C1E21]">
-            {letterId ? t('editor.editTitle') : t('editor.createTitle')}
-          </h1>
-          {letterRecord && <StatusBadge status={letterRecord.status} />}
-          {savedLabel && <span className="text-xs text-[#5B7065]">{savedLabel}</span>}
-        </div>
+            <button
+              type="button"
+              onClick={() => handleSave(false)}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-semibold text-[#261B1E] transition hover:border-[#7A2840]"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? t('editor.saving') : t('editor.saveDraft')}
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleCancel}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD3C3] bg-white px-4 py-2 text-xs font-semibold text-[#6E5D60] hover:border-rose-300 hover:text-rose-700"
-          >
-            <X className="h-3.5 w-3.5" />
-            {t('editor.cancel')}
-          </button>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#7A2840]/35 bg-[#F5DFE5]/50 px-3.5 py-1.5 text-xs font-semibold text-[#7A2840] transition hover:bg-[#F5DFE5]"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              {t('editor.previewMode')}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSave(false)}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD3C3] bg-white px-4 py-2 text-xs font-semibold text-[#2C1E21] hover:border-[#8B2E46]"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? t('editor.saving') : t('editor.saveDraft')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPreviewOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#8B2E46]/40 bg-[#FAF6F0] px-4 py-2 text-xs font-semibold text-[#8B2E46] hover:bg-[#8B2E46]/10"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            {t('editor.previewMode')}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('share')}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6D2135]"
-          >
-            <Send className="h-3.5 w-3.5" />
-            {t('editor.publishNow')}
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('share')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#7A2840] px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#621E32]"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Kirim Surat
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Main Split Workspace */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Letter Composition */}
-        <div className="space-y-4 lg:col-span-7 xl:col-span-8">
-          <div className="grid gap-4 rounded-2xl border border-[#E5D7C6] bg-white p-5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#5C4B4E]">
-                {t('editor.letterTitle')}
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Untukmu yang selalu kuingat..."
-                className="w-full rounded-xl border border-[#DFD3C3] px-3.5 py-2 text-sm font-medium focus:border-[#8B2E46] focus:outline-none"
-              />
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+        {letterQuotaReached && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3.5 text-sm text-amber-900">
+            <div className="flex items-center gap-2.5">
+              <Crown className="h-5 w-5 text-[#C59B48]" />
+              <span>
+                Kuota surat paket Free sudah penuh ({userLetters.length}/{limits.max_letters} surat).
+                Tingkatkan ke Dearly Plus untuk surat tanpa batas.
+              </span>
             </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#5C4B4E]">
-                {t('editor.recipientName')}
-              </label>
-              <input
-                type="text"
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="Raka / Sahabatku / Ibu..."
-                className="w-full rounded-xl border border-[#DFD3C3] px-3.5 py-2 text-sm font-medium focus:border-[#8B2E46] focus:outline-none"
-              />
-            </div>
+            <Link
+              to="/pricing"
+              className="rounded-full bg-[#7A2840] px-4 py-1.5 text-xs font-semibold text-white"
+            >
+              Lihat Dearly Plus
+            </Link>
           </div>
+        )}
 
-          <RichTextEditor
-            value={content}
-            onChange={setContent}
-            placeholder={t('editor.contentPlaceholder')}
-            fontFamily={designConfig.fontFamily}
-            textColor={designConfig.textColor}
-            paperStyle={designConfig.paperStyle}
-          />
-
-          <div className="rounded-2xl border border-[#E5D7C6] bg-white p-4">
-            <label className="mb-1 block text-xs font-semibold text-[#5C4B4E]">
-              {t('editor.signature')}
-            </label>
-            <input
-              type="text"
-              value={designConfig.signature}
-              onChange={(e) =>
-                setDesignConfig((prev) => ({ ...prev, signature: e.target.value }))
-              }
-              className="w-full rounded-xl border border-[#DFD3C3] px-3.5 py-2 font-['Caveat'] text-xl focus:border-[#8B2E46] focus:outline-none"
-            />
+        {editorError && (
+          <div className="mb-5 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+            <span>{editorError}</span>
+            <Link to="/pricing" className="font-semibold underline">
+              Dearly Plus →
+            </Link>
           </div>
-        </div>
+        )}
 
-        {/* Right: Design / Media / Publish Controls */}
-        <aside className="lg:col-span-5 xl:col-span-4">
-          <div className="rounded-3xl border border-[#E5D7C6] bg-white p-5 shadow-xs">
-            <div className="mb-5 grid grid-cols-3 gap-1 rounded-2xl bg-[#FAF6F0] p-1">
-              {(
-                [
-                  { id: 'design', label: t('editor.designTab'), icon: Palette },
-                  { id: 'media', label: t('editor.mediaTab'), icon: Music },
-                  { id: 'share', label: t('editor.shareTab'), icon: Lock },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
-                    activeTab === tab.id
-                      ? 'bg-white text-[#8B2E46] shadow-xs'
-                      : 'text-[#6E5D60] hover:text-[#2C1E21]'
-                  }`}
-                >
-                  <tab.icon className="h-3.5 w-3.5" />
-                  <span className="truncate">{tab.label}</span>
-                </button>
-              ))}
-            </div>
+        <div className="grid items-start gap-8 lg:grid-cols-12">
+          {/* LEFT COLUMN: Theme & Compose Controls */}
+          <div className="space-y-6 lg:col-span-5">
+            {/* Card 1: Tema Amplop & Kertas */}
+            <section className="rounded-2xl border border-[#EAE0D2] bg-[#FFFDF9] p-6 shadow-xs">
+              <h2 className="font-['Fraunces'] text-lg font-semibold text-[#261B1E]">
+                Tema Amplop &amp; Kertas
+              </h2>
+              <p className="mt-1 text-xs text-[#6E5D60]">
+                Pilih suasana surat yang paling sesuai dengan ceritamu.
+              </p>
 
-            {activeTab === 'design' && (
-              <div className="space-y-4 text-xs">
+              {/* Template Theme Pills */}
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                {templates.slice(0, 6).map((tpl) => {
+                  const selected = templateId === tpl.id;
+                  const locked = tpl.is_premium && !limits.premium_templates;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => handleSelectTemplate(tpl)}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition ${
+                        selected
+                          ? 'border-[#7A2840] bg-[#F5DFE5]/40 text-[#261B1E] ring-1 ring-[#7A2840]'
+                          : 'border-[#DFD4C7] bg-white text-[#5A4A4E] hover:border-[#7A2840]/50'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
+                          style={{ backgroundColor: tpl.design_config.envelopeColor }}
+                        />
+                        <span className="truncate">{tpl.name}</span>
+                      </span>
+                      {locked && <Lock className="h-3 w-3 shrink-0 text-[#B59247]" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Segel Lilin & Gaya Huruf */}
+              <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-[#EAE0D2]/70 pt-4">
                 <div>
-                  <label className="mb-1.5 block font-semibold text-[#5C4B4E]">
-                    {t('editor.paperStyle')}
-                  </label>
-                  <div className="grid grid-cols-5 gap-2">
-                    {(
-                      [
-                        { id: 'paper-cream', label: 'Cream', bg: '#FFFDF8' },
-                        { id: 'paper-vintage', label: 'Vintage', bg: '#F6ECD9' },
-                        { id: 'paper-blush', label: 'Blush', bg: '#FDF2F4' },
-                        { id: 'paper-sage', label: 'Sage', bg: '#F2F6F3' },
-                        { id: 'paper-midnight', label: 'Night', bg: '#1F1B24' },
-                      ] as { id: PaperStyle; label: string; bg: string }[]
-                    ).map((p) => (
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-[#6E5D60]">
+                    Segel Lilin
+                  </p>
+                  <div className="flex items-center gap-2">
+                    {SEAL_SWATCHES.map((hex) => (
                       <button
-                        key={p.id}
+                        key={hex}
                         type="button"
                         onClick={() =>
-                          setDesignConfig((prev) => ({
-                            ...prev,
-                            paperStyle: p.id,
-                            textColor: p.id === 'paper-midnight' ? '#F5EDE2' : '#2C1E21',
-                          }))
+                          setDesignConfig((prev) => ({ ...prev, sealColor: hex }))
                         }
-                        className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 ${
-                          designConfig.paperStyle === p.id
-                            ? 'border-[#8B2E46] ring-2 ring-[#8B2E46]/20'
-                            : 'border-[#DFD3C3]'
+                        className={`h-7 w-7 rounded-full border-2 transition ${
+                          designConfig.sealColor.toLowerCase() === hex.toLowerCase()
+                            ? 'scale-110 border-[#261B1E] ring-2 ring-[#7A2840]/25'
+                            : 'border-white shadow-xs hover:scale-105'
                         }`}
-                      >
-                        <span
-                          className="h-6 w-full rounded-md border border-black/10"
-                          style={{ backgroundColor: p.bg }}
-                        />
-                        <span className="text-[10px] font-medium">{p.label}</span>
-                      </button>
+                        style={{ backgroundColor: hex }}
+                        aria-label={`Warna segel ${hex}`}
+                      />
                     ))}
+                    <input
+                      type="color"
+                      value={designConfig.sealColor}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({ ...prev, sealColor: e.target.value }))
+                      }
+                      className="h-7 w-7 cursor-pointer rounded-full border border-[#DFD4C7] bg-white p-0.5"
+                      title="Pilih warna segel khusus"
+                    />
                   </div>
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block font-semibold text-[#5C4B4E]">
-                    {t('editor.fontFamily')}
-                  </label>
-                  <select
-                    value={designConfig.fontFamily}
-                    onChange={(e) =>
-                      setDesignConfig((prev) => ({
-                        ...prev,
-                        fontFamily: e.target.value as LetterDesignConfig['fontFamily'],
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="Playfair Display">Playfair Display (Editorial)</option>
-                    <option value="Cormorant Garamond">Cormorant Garamond (Classic)</option>
-                    <option value="Lora">Lora (Warm Serif)</option>
-                    <option value="Caveat">Caveat (Handwriting)</option>
-                    <option value="Plus Jakarta Sans">Plus Jakarta Sans (Modern)</option>
-                  </select>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-[#6E5D60]">
+                    Gaya Huruf
+                  </p>
+                  <div className="inline-flex rounded-full border border-[#DFD4C7] bg-[#FAF7F2] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDesignConfig((prev) => ({
+                          ...prev,
+                          fontFamily: 'Cormorant Garamond',
+                        }))
+                      }
+                      className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                        isClassicFont
+                          ? 'border border-[#7A2840] bg-white text-[#7A2840] shadow-xs'
+                          : 'text-[#5A4A4E]'
+                      }`}
+                    >
+                      Klasik
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDesignConfig((prev) => ({
+                          ...prev,
+                          fontFamily: 'Plus Jakarta Sans',
+                        }))
+                      }
+                      className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                        !isClassicFont
+                          ? 'border border-[#7A2840] bg-white text-[#7A2840] shadow-xs'
+                          : 'text-[#5A4A4E]'
+                      }`}
+                    >
+                      Modern
+                    </button>
+                  </div>
                 </div>
+              </div>
 
-                <div className="grid grid-cols-2 gap-3">
+              {/* Optional Fine-tune Appearance */}
+              <button
+                type="button"
+                onClick={() => setShowAdvancedStyle((v) => !v)}
+                className="mt-4 text-[11px] font-semibold text-[#7A2840] hover:underline"
+              >
+                {showAdvancedStyle ? 'Sembunyikan opsi lanjutan' : 'Opsi tampilan lanjutan (font, kertas, animasi)'}
+              </button>
+
+              {showAdvancedStyle && (
+                <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[#EAE0D2]/70 pt-3 text-xs">
                   <div>
-                    <label className="mb-1.5 block font-semibold text-[#5C4B4E]">
-                      {t('editor.fontSize')}
+                    <label className="mb-1 block font-semibold text-[#5A4A4E]">
+                      {t('editor.fontFamily')}
                     </label>
                     <select
-                      value={designConfig.fontSize}
+                      value={designConfig.fontFamily}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({
                           ...prev,
-                          fontSize: e.target.value as LetterDesignConfig['fontSize'],
+                          fontFamily: e.target.value as LetterDesignConfig['fontFamily'],
                         }))
                       }
-                      className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2 text-xs"
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-2.5 py-1.5"
                     >
-                      <option value="sm">Small</option>
-                      <option value="md">Medium</option>
-                      <option value="lg">Large</option>
+                      <option value="Cormorant Garamond">Cormorant Garamond</option>
+                      <option value="Playfair Display">Playfair Display</option>
+                      <option value="Lora">Lora</option>
+                      <option value="Caveat">Caveat (Handwriting)</option>
+                      <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block font-semibold text-[#5C4B4E]">
+                    <label className="mb-1 block font-semibold text-[#5A4A4E]">
+                      {t('editor.paperStyle')}
+                    </label>
+                    <select
+                      value={designConfig.paperStyle}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({
+                          ...prev,
+                          paperStyle: e.target.value as PaperStyle,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-2.5 py-1.5"
+                    >
+                      <option value="paper-cream">Ivory Cream</option>
+                      <option value="paper-vintage">Warm Vintage</option>
+                      <option value="paper-blush">Soft Blush</option>
+                      <option value="paper-sage">Botanical Sage</option>
+                      <option value="paper-midnight">Midnight</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#5A4A4E]">
                       {t('editor.ornament')}
                     </label>
                     <select
@@ -597,7 +682,7 @@ export function LetterEditorPage() {
                           ornament: e.target.value as OrnamentType,
                         }))
                       }
-                      className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2 text-xs"
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-2.5 py-1.5"
                     >
                       <option value="floral">Floral</option>
                       <option value="hearts">Hearts</option>
@@ -606,384 +691,606 @@ export function LetterEditorPage() {
                       <option value="none">None</option>
                     </select>
                   </div>
-                </div>
 
-                <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                      {t('editor.textColor')}
+                    <label className="mb-1 block font-semibold text-[#5A4A4E]">
+                      {t('editor.animationEffect')}
                     </label>
-                    <input
-                      type="color"
-                      value={designConfig.textColor}
+                    <select
+                      value={designConfig.animationEffect}
                       onChange={(e) =>
-                        setDesignConfig((prev) => ({ ...prev, textColor: e.target.value }))
+                        setDesignConfig((prev) => ({
+                          ...prev,
+                          animationEffect: e.target.value as AnimationEffect,
+                        }))
                       }
-                      className="h-9 w-full cursor-pointer rounded-lg border border-[#DFD3C3]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                      {t('editor.envelopeColor')}
-                    </label>
-                    <input
-                      type="color"
-                      value={designConfig.envelopeColor}
-                      onChange={(e) =>
-                        setDesignConfig((prev) => ({ ...prev, envelopeColor: e.target.value }))
-                      }
-                      className="h-9 w-full cursor-pointer rounded-lg border border-[#DFD3C3]"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                      {t('editor.sealColor')}
-                    </label>
-                    <input
-                      type="color"
-                      value={designConfig.sealColor}
-                      onChange={(e) =>
-                        setDesignConfig((prev) => ({ ...prev, sealColor: e.target.value }))
-                      }
-                      className="h-9 w-full cursor-pointer rounded-lg border border-[#DFD3C3]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block font-semibold text-[#5C4B4E]">
-                    {t('editor.animationEffect')}
-                  </label>
-                  <select
-                    value={designConfig.animationEffect}
-                    onChange={(e) =>
-                      setDesignConfig((prev) => ({
-                        ...prev,
-                        animationEffect: e.target.value as AnimationEffect,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="petals">Floating Petals</option>
-                    <option value="confetti">Gentle Confetti</option>
-                    <option value="typewriter">Classic Calm</option>
-                    <option value="none">None</option>
-                  </select>
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'media' && (
-              <div className="space-y-5 text-xs">
-                {mediaError && (
-                  <div className="rounded-xl bg-rose-50 p-3 text-rose-700">{mediaError}</div>
-                )}
-
-                {/* Photos */}
-                <div>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="font-semibold text-[#2C1E21]">
-                      {t('editor.photos')} ({photos.length}/{maxPhotos})
-                    </span>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#FAF6F0] px-3 py-1.5 font-semibold text-[#8B2E46] hover:bg-[#8B2E46]/10">
-                      <ImagePlus className="h-3.5 w-3.5" />
-                      {t('editor.uploadPhoto')}
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        onChange={handlePhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
-
-                  {photos.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2">
-                      {photos.map((p) => (
-                        <div key={p.id} className="group relative overflow-hidden rounded-xl border">
-                          {p.signedUrl && (
-                            <img
-                              src={p.signedUrl}
-                              alt={p.original_filename}
-                              className="h-20 w-full object-cover"
-                            />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMedia(p)}
-                            className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white opacity-90 hover:bg-rose-600"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Background Music */}
-                <div className="border-t border-[#EAE0D2] pt-4">
-                  <label className="mb-2 block font-semibold text-[#2C1E21]">
-                    {t('editor.music')}
-                  </label>
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        synthRef.current?.stop();
-                        setPlayingTrackId(null);
-                        setMusicTrackId(null);
-                      }}
-                      className={`w-full rounded-xl border px-3 py-2 text-left ${
-                        musicTrackId === null
-                          ? 'border-[#8B2E46] bg-[#FAF6F0] font-semibold'
-                          : 'border-[#EAE0D2]'
-                      }`}
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-2.5 py-1.5"
                     >
-                      {t('editor.noMusic')}
-                    </button>
-
-                    {musicTracks.map((trk) => {
-                      const locked = trk.is_premium && !limits.premium_templates;
-                      return (
-                        <div
-                          key={trk.id}
-                          className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
-                            musicTrackId === trk.id
-                              ? 'border-[#8B2E46] bg-[#FAF6F0]'
-                              : 'border-[#EAE0D2]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (locked) {
-                                setMediaError(
-                                  `Track "${trk.title}" khusus untuk paket Dearly Plus.`
-                                );
-                                return;
-                              }
-                              setMediaError(null);
-                              setMusicTrackId(trk.id);
-                            }}
-                            className="flex-1 text-left"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <p className="font-semibold text-[#2C1E21]">{trk.title}</p>
-                              {trk.is_premium && (
-                                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6821]">
-                                  <Crown className="h-2.5 w-2.5" />
-                                  Plus
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] text-[#6E5D60]">{trk.artist}</p>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => toggleTrackPreview(trk.id, trk.storage_path)}
-                            className="ml-2 rounded-full bg-white p-1.5 text-[#8B2E46] shadow-xs"
-                            title="Preview audio"
-                          >
-                            {playingTrackId === trk.id ? (
-                              <Square className="h-3 w-3 fill-current" />
-                            ) : (
-                              <Play className="h-3 w-3 fill-current" />
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
+                      <option value="petals">Floating Petals</option>
+                      <option value="confetti">Gentle Confetti</option>
+                      <option value="typewriter">Classic Calm</option>
+                      <option value="none">None</option>
+                    </select>
                   </div>
                 </div>
+              )}
+            </section>
 
-                {/* Voice Note */}
-                <div className="border-t border-[#EAE0D2] pt-4">
-                  <p className="mb-2 font-semibold text-[#2C1E21]">{t('editor.voiceNote')}</p>
-                  <VoiceRecorder maxSeconds={maxVoiceSeconds} onRecorded={handleVoiceUpload} />
-                  {voices.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      {voices.map((v) => (
-                        <div
-                          key={v.id}
-                          className="flex items-center gap-2 rounded-xl border border-[#EAE0D2] bg-[#FAF6F0] p-2"
-                        >
-                          {v.signedUrl && (
-                            <audio controls src={v.signedUrl} className="h-8 flex-1" />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMedia(v)}
-                            className="rounded-full p-1.5 text-rose-600 hover:bg-rose-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+            {/* Card 2: Rangkai Isi Surat + Media + Kirim */}
+            <section className="rounded-2xl border border-[#EAE0D2] bg-[#FFFDF9] p-6 shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-['Fraunces'] text-lg font-semibold text-[#261B1E]">
+                    Rangkai Isi Surat
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#6E5D60]">
+                    Setiap perubahan langsung terlihat pada pratinjau surat di sebelah kanan.
+                  </p>
                 </div>
               </div>
-            )}
 
-            {activeTab === 'share' && (
-              <div className="space-y-4 text-xs">
-                <div>
-                  <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                    {t('editor.linkPassword')}
-                  </label>
-                  <input
-                    type="password"
-                    value={linkPassword}
-                    onChange={(e) => setLinkPassword(e.target.value)}
-                    placeholder="Kosongkan jika tanpa password"
-                    className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2"
-                  />
-                </div>
+              {/* Section Tabs */}
+              <div className="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-[#F5F0E8] p-1">
+                {(
+                  [
+                    { id: 'compose', label: 'Isi Surat' },
+                    { id: 'media', label: t('editor.mediaTab') },
+                    { id: 'share', label: 'Kirim & Keamanan' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                      activeTab === tab.id
+                        ? 'bg-white text-[#7A2840] shadow-xs'
+                        : 'text-[#5A4A4E] hover:text-[#261B1E]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-                <div>
-                  <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                    {t('editor.expiresAt')}
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={expiresAt}
-                    onChange={(e) => setExpiresAt(e.target.value)}
-                    className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-semibold text-[#5C4B4E]">
-                    {t('editor.maxViews')}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={maxViews}
-                    onChange={(e) => setMaxViews(e.target.value)}
-                    placeholder="Contoh: 5"
-                    className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label className="font-semibold text-[#5C4B4E]">
-                      {t('editor.scheduledAt')}
-                    </label>
-                    {!limits.scheduled_send && (
-                      <Link
-                        to="/pricing"
-                        className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821] hover:underline"
-                      >
-                        <Crown className="h-2.5 w-2.5" />
-                        Dearly Plus
-                      </Link>
-                    )}
-                  </div>
-                  <input
-                    type="datetime-local"
-                    disabled={!limits.scheduled_send}
-                    value={limits.scheduled_send ? scheduledAt : ''}
-                    onChange={(e) => setScheduledAt(e.target.value)}
-                    className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  disabled={publishing}
-                  onClick={handlePublish}
-                  className="w-full rounded-full bg-[#8B2E46] py-2.5 text-xs font-semibold text-white hover:bg-[#6D2135] disabled:opacity-60"
-                >
-                  {scheduledAt && new Date(scheduledAt).getTime() > Date.now()
-                    ? t('editor.scheduleSend')
-                    : t('editor.publishNow')}
-                </button>
-
-                {shareUrl && (
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-                    <p className="font-semibold text-emerald-900">{t('editor.shareReady')}</p>
-                    <p className="mt-1 text-[11px] text-emerald-800">
-                      {t('editor.tokenOnceNotice')}
-                    </p>
-                    <div className="mt-2.5 flex items-center gap-2">
+              {activeTab === 'compose' && (
+                <div className="space-y-4 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block font-semibold text-[#261B1E]">
+                        {t('editor.letterTitle')}
+                      </label>
                       <input
                         type="text"
-                        readOnly
-                        value={shareUrl}
-                        className="flex-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px]"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        placeholder="Untuk Sore yang..."
+                        className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                       />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-[#261B1E]">
+                        {t('editor.recipientName')}
+                      </label>
+                      <input
+                        type="text"
+                        value={recipientName}
+                        onChange={(e) => setRecipientName(e.target.value)}
+                        placeholder="Nadia"
+                        className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">
+                      Kota &amp; Tanggal
+                    </label>
+                    <input
+                      type="text"
+                      value={designConfig.dateLine ?? ''}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({ ...prev, dateLine: e.target.value }))
+                      }
+                      placeholder="Jakarta, 7 Desember 2026"
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">
+                      Salam Pembuka
+                    </label>
+                    <input
+                      type="text"
+                      value={designConfig.salutation ?? ''}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({ ...prev, salutation: e.target.value }))
+                      }
+                      placeholder="Untuk Nadia, di setiap senja yang kita lalui,"
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">Isi Surat</label>
+                    <RichTextEditor
+                      value={content}
+                      onChange={setContent}
+                      placeholder={t('editor.contentPlaceholder')}
+                      fontFamily={designConfig.fontFamily}
+                      textColor={designConfig.textColor}
+                      paperStyle="paper-cream"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block font-semibold text-[#261B1E]">
+                        Kalimat Penutup
+                      </label>
+                      <input
+                        type="text"
+                        value={designConfig.closingLine ?? ''}
+                        onChange={(e) =>
+                          setDesignConfig((prev) => ({ ...prev, closingLine: e.target.value }))
+                        }
+                        placeholder="Dengan seluruh rindu dan kasih,"
+                        className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-[#261B1E]">
+                        Tanda Tangan
+                      </label>
+                      <input
+                        type="text"
+                        value={designConfig.signature}
+                        onChange={(e) =>
+                          setDesignConfig((prev) => ({ ...prev, signature: e.target.value }))
+                        }
+                        placeholder="Ardian"
+                        className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'media' && (
+                <div className="space-y-5 text-xs">
+                  {mediaError && (
+                    <div className="flex items-center justify-between rounded-xl bg-rose-50 p-3 text-rose-700">
+                      <span>{mediaError}</span>
+                      <Link to="/pricing" className="font-semibold underline">
+                        Dearly Plus
+                      </Link>
+                    </div>
+                  )}
+
+                  {/* Photos */}
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="font-semibold text-[#261B1E]">
+                        {t('editor.photos')} ({photos.length}/{maxPhotos})
+                      </span>
+                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F5DFE5]/60 px-3 py-1.5 font-semibold text-[#7A2840] hover:bg-[#F5DFE5]">
+                        <ImagePlus className="h-3.5 w-3.5" />
+                        {t('editor.uploadPhoto')}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          onChange={handlePhotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    {photos.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2">
+                        {photos.map((p) => (
+                          <div key={p.id} className="group relative overflow-hidden rounded-xl border">
+                            {p.signedUrl && (
+                              <img
+                                src={p.signedUrl}
+                                alt={p.original_filename}
+                                className="h-20 w-full object-cover"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMedia(p)}
+                              className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-rose-600"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Background Music */}
+                  <div className="border-t border-[#EAE0D2] pt-4">
+                    <label className="mb-2 block font-semibold text-[#261B1E]">
+                      {t('editor.music')}
+                    </label>
+                    <div className="space-y-2">
                       <button
                         type="button"
-                        onClick={copyShareUrl}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#5B7065] px-3 py-1.5 font-semibold text-white"
+                        onClick={() => {
+                          synthRef.current?.stop();
+                          setPlayingTrackId(null);
+                          setMusicTrackId(null);
+                        }}
+                        className={`w-full rounded-xl border px-3 py-2 text-left ${
+                          musicTrackId === null
+                            ? 'border-[#7A2840] bg-[#FAF7F2] font-semibold'
+                            : 'border-[#EAE0D2]'
+                        }`}
                       >
-                        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copied ? t('editor.copied') : t('editor.copyLink')}
+                        {t('editor.noMusic')}
                       </button>
-                    </div>
 
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <a
-                        href={`https://wa.me/?text=${encodeURIComponent(`Ada surat digital untukmu di Dearly: ${shareUrl}`)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full bg-[#25D366] px-3 py-1 text-[11px] font-semibold text-white"
-                      >
-                        {t('editor.shareWhatsApp')}
-                      </a>
-                      <a
-                        href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent('Ada surat digital untukmu di Dearly')}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full bg-[#229ED9] px-3 py-1 text-[11px] font-semibold text-white"
-                      >
-                        {t('editor.shareTelegram')}
-                      </a>
-                      <a
-                        href={shareUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full border border-[#5B7065] px-3 py-1 text-[11px] font-semibold text-[#5B7065]"
-                      >
-                        {t('letters.preview')}
-                      </a>
+                      {musicTracks.map((trk) => {
+                        const locked = trk.is_premium && !limits.premium_templates;
+                        return (
+                          <div
+                            key={trk.id}
+                            className={`flex items-center justify-between rounded-xl border px-3 py-2 ${
+                              musicTrackId === trk.id
+                                ? 'border-[#7A2840] bg-[#FAF7F2]'
+                                : 'border-[#EAE0D2]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (locked) {
+                                  setMediaError(
+                                    `Track "${trk.title}" khusus untuk paket Dearly Plus.`
+                                  );
+                                  return;
+                                }
+                                setMediaError(null);
+                                setMusicTrackId(trk.id);
+                              }}
+                              className="flex-1 text-left"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-semibold text-[#261B1E]">{trk.title}</p>
+                                {trk.is_premium && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6821]">
+                                    <Crown className="h-2.5 w-2.5" />
+                                    Plus
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#6E5D60]">{trk.artist}</p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleTrackPreview(trk.id, trk.storage_path)}
+                              className="ml-2 rounded-full bg-white p-1.5 text-[#7A2840] shadow-xs"
+                              title="Preview audio"
+                            >
+                              {playingTrackId === trk.id ? (
+                                <Square className="h-3 w-3 fill-current" />
+                              ) : (
+                                <Play className="h-3 w-3 fill-current" />
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                )}
 
-                {events.length > 0 && (
-                  <div className="border-t border-[#EAE0D2] pt-3">
-                    <p className="mb-2 font-semibold text-[#5C4B4E]">Activity Log</p>
-                    <ul className="space-y-1 text-[11px] text-[#6E5D60]">
-                      {events.slice(0, 6).map((ev) => (
-                        <li key={ev.id} className="flex justify-between">
-                          <span>{ev.event_type}</span>
-                          <span>{formatDate(ev.created_at, lang)}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  {/* Voice Note */}
+                  <div className="border-t border-[#EAE0D2] pt-4">
+                    <p className="mb-2 font-semibold text-[#261B1E]">{t('editor.voiceNote')}</p>
+                    <VoiceRecorder maxSeconds={maxVoiceSeconds} onRecorded={handleVoiceUpload} />
+                    {voices.length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        {voices.map((v) => (
+                          <div
+                            key={v.id}
+                            className="flex items-center gap-2 rounded-xl border border-[#EAE0D2] bg-[#FAF7F2] p-2"
+                          >
+                            {v.signedUrl && (
+                              <audio controls src={v.signedUrl} className="h-8 flex-1" />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMedia(v)}
+                              className="rounded-full p-1.5 text-rose-600 hover:bg-rose-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+
+              {activeTab === 'share' && (
+                <div className="space-y-4 text-xs">
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">
+                      {t('editor.linkPassword')}
+                    </label>
+                    <input
+                      type="password"
+                      value={linkPassword}
+                      onChange={(e) => setLinkPassword(e.target.value)}
+                      placeholder="Kosongkan jika tanpa password"
+                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">
+                      {t('editor.expiresAt')}
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={expiresAt}
+                      onChange={(e) => setExpiresAt(e.target.value)}
+                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#261B1E]">
+                      {t('editor.maxViews')}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={maxViews}
+                      onChange={(e) => setMaxViews(e.target.value)}
+                      placeholder="Contoh: 5"
+                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="font-semibold text-[#261B1E]">
+                        {t('editor.scheduledAt')}
+                      </label>
+                      {!limits.scheduled_send && (
+                        <Link
+                          to="/pricing"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821] hover:underline"
+                        >
+                          <Crown className="h-2.5 w-2.5" />
+                          Dearly Plus
+                        </Link>
+                      )}
+                    </div>
+                    <input
+                      type="datetime-local"
+                      disabled={!limits.scheduled_send}
+                      value={limits.scheduled_send ? scheduledAt : ''}
+                      onChange={(e) => setScheduledAt(e.target.value)}
+                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={handlePublish}
+                    className="w-full rounded-full bg-[#7A2840] py-2.5 text-xs font-semibold text-white hover:bg-[#621E32] disabled:opacity-60"
+                  >
+                    {scheduledAt && new Date(scheduledAt).getTime() > Date.now()
+                      ? t('editor.scheduleSend')
+                      : t('editor.publishNow')}
+                  </button>
+
+                  {shareUrl && (
+                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                      <p className="font-semibold text-emerald-900">{t('editor.shareReady')}</p>
+                      <p className="mt-1 text-[11px] text-emerald-800">
+                        {t('editor.tokenOnceNotice')}
+                      </p>
+                      <div className="mt-2.5 flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={shareUrl}
+                          className="flex-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={copyShareUrl}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#526254] px-3 py-1.5 font-semibold text-white"
+                        >
+                          {copied ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          {copied ? t('editor.copied') : t('editor.copyLink')}
+                        </button>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            `Ada surat digital untukmu di Dearly: ${shareUrl}`
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-full bg-[#25D366] px-3 py-1 text-[11px] font-semibold text-white"
+                        >
+                          {t('editor.shareWhatsApp')}
+                        </a>
+                        <a
+                          href={`https://t.me/share/url?url=${encodeURIComponent(
+                            shareUrl
+                          )}&text=${encodeURIComponent('Ada surat digital untukmu di Dearly')}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-full bg-[#229ED9] px-3 py-1 text-[11px] font-semibold text-white"
+                        >
+                          {t('editor.shareTelegram')}
+                        </a>
+                        <a
+                          href={shareUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-full border border-[#526254] px-3 py-1 text-[11px] font-semibold text-[#526254]"
+                        >
+                          {t('letters.preview')}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {events.length > 0 && (
+                    <div className="border-t border-[#EAE0D2] pt-3">
+                      <p className="mb-2 font-semibold text-[#5A4A4E]">Activity Log</p>
+                      <ul className="space-y-1 text-[11px] text-[#6E5D60]">
+                        {events.slice(0, 6).map((ev) => (
+                          <li key={ev.id} className="flex justify-between">
+                            <span>{ev.event_type}</span>
+                            <span>{formatDate(ev.created_at, lang)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
           </div>
-        </aside>
+
+          {/* RIGHT COLUMN: Live Interactive Stationery Preview */}
+          <div className="lg:sticky lg:top-20 lg:col-span-7">
+            <div
+              className="rounded-3xl border border-black/5 p-5 shadow-sm transition-colors duration-300 sm:p-8 md:p-10"
+              style={{ backgroundColor: designConfig.envelopeColor }}
+            >
+              <article
+                className="mx-auto rounded-xl p-4 shadow-xl sm:p-5"
+                style={{ backgroundColor: previewPaperBg, color: '#261B1E' }}
+              >
+                <div className="rounded-lg border border-[#EAE0D2] px-6 py-7 sm:px-9 sm:py-9">
+                  {/* Top Header & Wax Seal */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A2840]">
+                        {(activeTemplate?.category || 'SURAT CINTA').toUpperCase()} ·{' '}
+                        {(activeTemplate?.name || 'Dearly').toUpperCase()}
+                      </p>
+                      <p className="mt-1 text-xs text-[#6E5D60]">
+                        {designConfig.dateLine || 'Jakarta, 7 Desember 2026'}
+                      </p>
+                    </div>
+
+                    <div
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition-colors"
+                      style={{ backgroundColor: designConfig.sealColor }}
+                    >
+                      <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                    </div>
+                  </div>
+
+                  <div className="my-5 h-px w-full bg-[#EAE0D2]" />
+
+                  {/* Live Salutation */}
+                  <h2
+                    className="text-xl leading-snug font-medium italic sm:text-2xl"
+                    style={{ fontFamily: designConfig.fontFamily }}
+                  >
+                    {designConfig.salutation ||
+                      (recipientName
+                        ? `Untuk ${recipientName},`
+                        : 'Untuk seseorang yang paling kusayangi,')}
+                  </h2>
+
+                  {/* Live Sanitized Body */}
+                  {stripHtml(cleanPreviewHtml) ? (
+                    <div
+                      className="dearly-prose mt-5 text-sm leading-relaxed text-[#3A2C30] sm:text-[15px]"
+                      style={{ fontFamily: designConfig.fontFamily }}
+                      dangerouslySetInnerHTML={{ __html: cleanPreviewHtml }}
+                    />
+                  ) : (
+                    <p className="mt-5 text-sm italic text-[#8C7B7E]">
+                      {t('editor.contentPlaceholder')}
+                    </p>
+                  )}
+
+                  {/* Attached Media Preview Badges */}
+                  {photos.length > 0 && (
+                    <div className="mt-6 grid grid-cols-2 gap-3">
+                      {photos.map((photo) =>
+                        photo.signedUrl ? (
+                          <img
+                            key={photo.id}
+                            src={photo.signedUrl}
+                            alt={photo.original_filename}
+                            className="h-32 w-full rounded-lg object-cover shadow-xs"
+                          />
+                        ) : null
+                      )}
+                    </div>
+                  )}
+
+                  {(selectedTrack || voices.length > 0) && (
+                    <div className="mt-5 flex flex-wrap gap-2 text-[11px] text-[#5A4A4E]">
+                      {selectedTrack && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F0E8] px-3 py-1">
+                          <Music className="h-3 w-3 text-[#7A2840]" />
+                          {selectedTrack.title}
+                        </span>
+                      )}
+                      {voices.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F0E8] px-3 py-1">
+                          <Mic className="h-3 w-3 text-[#7A2840]" />
+                          {voices.length} pesan suara terlampir
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="my-6 h-px w-full bg-[#EAE0D2]" />
+
+                  {/* Live Sign-off */}
+                  <div className="text-right">
+                    <p className="text-xs text-[#6E5D60]">
+                      {designConfig.closingLine || 'Dengan seluruh rindu dan kasih,'}
+                    </p>
+                    <p
+                      className="mt-1 text-xl italic text-[#7A2840]"
+                      style={{ fontFamily: designConfig.fontFamily }}
+                    >
+                      {designConfig.signature || 'Dearly'}
+                    </p>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* Live Preview Modal */}
+      {/* Live Envelope Modal Preview */}
       {previewOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#FAF6F0]/95 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#FAF7F2]/95 backdrop-blur-sm">
           <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-            <span className="rounded-full bg-[#8B2E46]/10 px-3 py-1 text-xs font-semibold text-[#8B2E46]">
+            <span className="rounded-full bg-[#7A2840]/10 px-3 py-1 text-xs font-semibold text-[#7A2840]">
               {t('editor.previewMode')}
             </span>
             <button
               type="button"
               onClick={() => setPreviewOpen(false)}
-              className="rounded-full border border-[#DFD3C3] bg-white p-2 text-[#2C1E21] hover:border-[#8B2E46]"
+              className="rounded-full border border-[#DFD4C7] bg-white p-2 text-[#261B1E] hover:border-[#7A2840]"
             >
               <X className="h-4 w-4" />
             </button>

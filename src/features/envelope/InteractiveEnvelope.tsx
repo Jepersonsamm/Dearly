@@ -337,10 +337,22 @@ export function InteractiveEnvelope({
             >
               <OrnamentHeader ornament={designConfig.ornament} color={designConfig.sealColor} />
 
-              {recipientName && (
-                <p className="font-['Caveat'] text-2xl opacity-85 sm:text-3xl">
-                  {t('recipient.dear')} {recipientName},
+              {designConfig.dateLine && (
+                <p className="mb-3 text-xs tracking-wide opacity-70">{designConfig.dateLine}</p>
+              )}
+
+              {designConfig.salutation ? (
+                <p
+                  className={`text-xl italic sm:text-2xl ${FONT_CLASS_MAP[designConfig.fontFamily]}`}
+                >
+                  {designConfig.salutation}
                 </p>
+              ) : (
+                recipientName && (
+                  <p className="font-['Caveat'] text-2xl opacity-85 sm:text-3xl">
+                    {t('recipient.dear')} {recipientName},
+                  </p>
+                )
               )}
 
               <h1
@@ -409,9 +421,16 @@ export function InteractiveEnvelope({
               )}
 
               {/* Signature */}
-              {designConfig.signature && (
+              {(designConfig.closingLine || designConfig.signature) && (
                 <div className="mt-10 border-t border-current/15 pt-5 text-right">
-                  <p className="font-['Caveat'] text-2xl sm:text-3xl">{designConfig.signature}</p>
+                  {designConfig.closingLine && (
+                    <p className="text-xs opacity-75">{designConfig.closingLine}</p>
+                  )}
+                  {designConfig.signature && (
+                    <p className="mt-1 font-['Caveat'] text-2xl sm:text-3xl">
+                      {designConfig.signature}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

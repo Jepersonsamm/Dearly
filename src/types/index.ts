@@ -40,6 +40,9 @@ export interface LetterDesignConfig {
   ornament: OrnamentType;
   animationEffect: AnimationEffect;
   signature: string;
+  dateLine?: string;
+  salutation?: string;
+  closingLine?: string;
   musicVolume?: number;
 }
 
