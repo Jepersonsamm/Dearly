@@ -1,21 +1,27 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif-display: "Playfair Display", Georgia, serif;
+  --font-serif-display: "Fraunces", "Playfair Display", Georgia, serif;
+  --font-display: "Fraunces", "Playfair Display", Georgia, serif;
   --font-serif-body: "Cormorant Garamond", Georgia, serif;
   --font-lora: "Lora", Georgia, serif;
   --font-handwriting: "Caveat", cursive;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Proza Libre", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Proza Libre", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
-  --color-cream: #FAF6F0;
-  --color-parchment: #F3EBDD;
-  --color-rosewood: #8B2E46;
-  --color-rosewood-dark: #6D2135;
-  --color-blush: #E8C5C8;
-  --color-sage: #5B7065;
+  --color-cream: #FAF7F2;
+  --color-parchment: #EFE8DC;
+  --color-rosewood: #6D2E46;
+  --color-rosewood-dark: #561B33;
+  --color-blush: #F2DCE0;
+  --color-sage: #526254;
   --color-gold: #C59B48;
-  --color-ink: #2C1E21;
-  --color-muted: #6E5D60;
+  --color-ink: #261B1E;
+  --color-muted: #5A4A4E;
+}
+
+.stationery-shadow {
+  box-shadow: 0 24px 60px -16px rgba(109, 46, 70, 0.14);
 }
 
 @layer base {

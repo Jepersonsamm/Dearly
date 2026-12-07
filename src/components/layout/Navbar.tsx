@@ -27,20 +27,20 @@ export function Navbar() {
   };
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-sm font-medium transition-colors ${
-      isActive ? 'text-[#8B2E46]' : 'text-[#5C4B4E] hover:text-[#8B2E46]'
+    `text-sm font-semibold transition-colors ${
+      isActive ? 'text-[#6D2E46]' : 'text-[#5A4A4E] hover:text-[#6D2E46]'
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E7DDD0] bg-[#FAF6F0]/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[#DFD4C7]/60 bg-[#FAF7F2]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#8B2E46] text-[#FAF6F0] shadow-sm transition-transform group-hover:scale-105">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#6D2E46] text-white shadow-sm transition-transform group-hover:scale-105">
               <Mail className="h-4.5 w-4.5" />
             </span>
             <div>
-              <span className="font-serif text-xl font-bold tracking-tight text-[#2C1E21]">
+              <span className="font-['Fraunces'] text-xl font-semibold tracking-tight text-[#261B1E]">
                 Dearly
               </span>
               {api.isDemoMode && (
@@ -94,7 +94,7 @@ export function Navbar() {
             <>
               <Link
                 to="/letters/create"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#6D2135]"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#6D2E46] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-transform hover:-translate-y-0.5 hover:opacity-95"
               >
                 <PenLine className="h-4 w-4" />
                 {t('nav.createLetter')}
@@ -125,7 +125,7 @@ export function Navbar() {
               </Link>
               <Link
                 to="/register"
-                className="rounded-full bg-[#8B2E46] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#6D2135]"
+                className="rounded-full bg-[#6D2E46] px-5 py-2 text-sm font-semibold text-white shadow-sm transition-transform hover:-translate-y-0.5 hover:opacity-95"
               >
                 {t('nav.register')}
               </Link>
