@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Lock, Mail } from 'lucide-react';
+import { Eye, Lock, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -60,11 +60,18 @@ export function TemplatesPage() {
                 key={tpl.id}
                 className="flex flex-col overflow-hidden rounded-2xl border border-[#EAE0D2] bg-[#FFFDF9] shadow-xs transition duration-200 hover:-translate-y-1 hover:shadow-md"
               >
-                {/* Top Envelope Swatch Area */}
-                <div
-                  className="relative flex h-48 items-center justify-center px-6 py-7"
+                {/* Top Envelope Swatch Area (Click to Preview) */}
+                <Link
+                  to={`/templates/${tpl.id}/preview`}
+                  className="group relative flex h-48 items-center justify-center px-6 py-7"
                   style={{ backgroundColor: tpl.design_config.envelopeColor }}
                 >
+                  {/* Top-left subtle preview indicator on hover */}
+                  <span className="absolute left-3.5 top-3.5 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#4A3B3E] opacity-0 shadow-xs transition group-hover:opacity-100">
+                    <Eye className="h-3 w-3" aria-hidden="true" />
+                    {t('templates.previewShort')}
+                  </span>
+
                   {/* Top-right Badge */}
                   <span
                     className={`absolute right-3.5 top-3.5 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold shadow-xs ${
@@ -79,7 +86,7 @@ export function TemplatesPage() {
 
                   {/* Centered Mini Stationery Paper Card */}
                   <div
-                    className="flex w-52 flex-col items-center justify-center rounded-xl border border-black/5 px-5 py-5 text-center shadow-sm"
+                    className="flex w-52 flex-col items-center justify-center rounded-xl border border-black/5 px-5 py-5 text-center shadow-sm transition-transform duration-200 group-hover:scale-[1.02]"
                     style={{
                       backgroundColor: cardPaperBg,
                       color: '#261B1E',
@@ -101,7 +108,7 @@ export function TemplatesPage() {
                       {shortFontLabel(tpl.design_config.fontFamily)}
                     </span>
                   </div>
-                </div>
+                </Link>
 
                 {/* Card Content */}
                 <div className="flex flex-1 flex-col justify-between p-6">
@@ -117,13 +124,21 @@ export function TemplatesPage() {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleUseTemplate(tpl.id, tpl.is_premium)}
-                    className="mt-6 w-full rounded-full bg-[#7A2840] py-2.5 text-xs font-semibold text-white transition hover:bg-[#621E32]"
-                  >
-                    {tpl.is_premium && !isPlus ? 'Dearly Plus' : t('templates.useTemplate')}
-                  </button>
+                  <div className="mt-6 flex items-center gap-2">
+                    <Link
+                      to={`/templates/${tpl.id}/preview`}
+                      className="inline-flex items-center justify-center rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-2.5 text-xs font-semibold text-[#5A4A4E] transition hover:border-[#7A2840] hover:text-[#7A2840]"
+                    >
+                      {t('templates.previewShort')}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleUseTemplate(tpl.id, tpl.is_premium)}
+                      className="flex-1 rounded-full bg-[#7A2840] py-2.5 text-xs font-semibold text-white transition hover:bg-[#621E32]"
+                    >
+                      {tpl.is_premium && !isPlus ? 'Dearly Plus' : t('templates.useTemplate')}
+                    </button>
+                  </div>
                 </div>
               </article>
             );

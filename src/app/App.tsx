@@ -13,6 +13,7 @@ import { LettersListPage } from '@/features/letters/LettersListPage';
 import { LetterEditorPage } from '@/features/letters/LetterEditorPage';
 import { PublicLetterPage } from '@/features/letters/PublicLetterPage';
 import { TemplatesPage } from '@/features/templates/TemplatesPage';
+import { TemplatePreviewPage } from '@/features/templates/TemplatePreviewPage';
 import { PricingPage } from '@/features/subscription/PricingPage';
 import { AdminDashboardPage } from '@/features/admin/AdminDashboardPage';
 
@@ -41,6 +42,7 @@ function AppShell() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/templates" element={<TemplatesPage />} />
+          <Route path="/templates/:id/preview" element={<TemplatePreviewPage />} />
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/letter/:token" element={<PublicLetterPage />} />
 
