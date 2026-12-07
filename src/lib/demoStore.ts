@@ -1,0 +1,900 @@
+import {
+  Letter,
+  LetterDesignConfig,
+  LetterEvent,
+  LetterMedia,
+  LetterRecipient,
+  LetterTemplate,
+  MusicTrack,
+  Payment,
+  Profile,
+  PublicLetterResponse,
+  Subscription,
+  SubscriptionPlan,
+} from '@/types';
+import {
+  generateRandomToken,
+  hashPasswordLocal,
+  sha256Hex,
+  verifyPasswordLocal,
+} from './crypto';
+import { sanitizeLetterHtml } from './sanitize';
+
+const STORAGE_KEY = 'dearly_demo_db_v1';
+
+interface DemoUserRecord {
+  id: string;
+  email: string;
+  password: string;
+}
+
+interface DemoDB {
+  users: DemoUserRecord[];
+  currentUserId: string | null;
+  profiles: Profile[];
+  templates: LetterTemplate[];
+  musicTracks: MusicTrack[];
+  letters: Letter[];
+  letterMedia: LetterMedia[];
+  letterRecipients: LetterRecipient[];
+  letterEvents: LetterEvent[];
+  letterFavorites: { id: string; user_id: string; letter_id: string; created_at: string }[];
+  plans: SubscriptionPlan[];
+  subscriptions: Subscription[];
+  payments: Payment[];
+}
+
+export const DEFAULT_DESIGN_CONFIG: LetterDesignConfig = {
+  paperStyle: 'paper-cream',
+  fontFamily: 'Playfair Display',
+  fontSize: 'md',
+  textColor: '#2C1E21',
+  envelopeColor: '#8B2E46',
+  sealColor: '#C59B48',
+  ornament: 'floral',
+  animationEffect: 'petals',
+  signature: 'Dengan segenap hati,',
+  musicVolume: 0.45,
+};
+
+const SEED_TEMPLATES: LetterTemplate[] = [
+  {
+    id: 'tpl-rosewood',
+    name: 'Rosewood Classic',
+    description: 'Kertas krem klasik dengan segel lilin merah marun dan tipografi editorial romantis.',
+    category: 'romantic',
+    thumbnail_path: null,
+    design_config: { ...DEFAULT_DESIGN_CONFIG },
+    is_premium: false,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'tpl-parchment',
+    name: 'Warm Parchment',
+    description: 'Nuansa kertas vintage bergaris halus untuk surat sahabat, keluarga, dan kenangan hangat.',
+    category: 'friendship',
+    thumbnail_path: null,
+    design_config: {
+      paperStyle: 'paper-vintage',
+      fontFamily: 'Lora',
+      fontSize: 'md',
+      textColor: '#3D2B1F',
+      envelopeColor: '#7B5E45',
+      sealColor: '#A63D40',
+      ornament: 'stars',
+      animationEffect: 'none',
+      signature: 'Sahabatmu selalu,',
+      musicVolume: 0.45,
+    },
+    is_premium: false,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'tpl-blush',
+    name: 'Blush Confession',
+    description: 'Lembut bernuansa merah muda dengan tulisan tangan hangat untuk menyatakan rasa.',
+    category: 'crush',
+    thumbnail_path: null,
+    design_config: {
+      paperStyle: 'paper-blush',
+      fontFamily: 'Caveat',
+      fontSize: 'lg',
+      textColor: '#4A202A',
+      envelopeColor: '#C06C84',
+      sealColor: '#E8C5C8',
+      ornament: 'hearts',
+      animationEffect: 'confetti',
+      signature: 'Dari seseorang yang mengagumimu,',
+      musicVolume: 0.45,
+    },
+    is_premium: false,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'tpl-midnight',
+    name: 'Midnight Starlight',
+    description: 'Surat malam elegan berlatar gelap berbintang dengan tinta keemasan.',
+    category: 'anniversary',
+    thumbnail_path: null,
+    design_config: {
+      paperStyle: 'paper-midnight',
+      fontFamily: 'Cormorant Garamond',
+      fontSize: 'lg',
+      textColor: '#F5EDE2',
+      envelopeColor: '#2C2438',
+      sealColor: '#D4AF37',
+      ornament: 'stars',
+      animationEffect: 'typewriter',
+      signature: 'Selamanya milikmu,',
+      musicVolume: 0.45,
+    },
+    is_premium: true,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'tpl-sage',
+    name: 'Sage Botanical',
+    description: 'Ketulusan bernuansa hijau daun sage yang tenang untuk ucapan terima kasih dan keluarga.',
+    category: 'family',
+    thumbnail_path: null,
+    design_config: {
+      paperStyle: 'paper-sage',
+      fontFamily: 'Lora',
+      fontSize: 'md',
+      textColor: '#26382E',
+      envelopeColor: '#5B7065',
+      sealColor: '#C59B48',
+      ornament: 'botanical',
+      animationEffect: 'petals',
+      signature: 'Dengan penuh kasih,',
+      musicVolume: 0.45,
+    },
+    is_premium: true,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+];
+
+const SEED_MUSIC: MusicTrack[] = [
+  {
+    id: 'trk-piano-rain',
+    title: 'Letters in Rain (Piano)',
+    artist: 'Dearly Studio',
+    storage_path: 'builtin/piano-rain',
+    duration_seconds: 120,
+    is_premium: false,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'trk-golden-waltz',
+    title: 'Golden Hour Waltz',
+    artist: 'Dearly Studio',
+    storage_path: 'builtin/golden-waltz',
+    duration_seconds: 145,
+    is_premium: false,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'trk-paper-boat',
+    title: 'Paper Boat Memories',
+    artist: 'Dearly Studio',
+    storage_path: 'builtin/paper-boat',
+    duration_seconds: 110,
+    is_premium: false,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 'trk-midnight-lullaby',
+    title: 'Midnight Lullaby',
+    artist: 'Dearly Studio',
+    storage_path: 'builtin/midnight-lullaby',
+    duration_seconds: 165,
+    is_premium: true,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  },
+];
+
+const SEED_PLANS: SubscriptionPlan[] = [
+  {
+    id: 'plan-free',
+    name: 'Free',
+    code: 'free',
+    price: 0,
+    currency: 'IDR',
+    feature_limits: {
+      max_letters: 10,
+      max_photos_per_letter: 2,
+      max_voice_seconds: 60,
+      custom_music_upload: false,
+      premium_templates: false,
+      scheduled_send: false,
+      password_protection: true,
+    },
+    is_active: true,
+  },
+  {
+    id: 'plan-premium',
+    name: 'Dearly Plus',
+    code: 'premium',
+    price: 39000,
+    currency: 'IDR',
+    feature_limits: {
+      max_letters: -1,
+      max_photos_per_letter: 10,
+      max_voice_seconds: 300,
+      custom_music_upload: true,
+      premium_templates: true,
+      scheduled_send: true,
+      password_protection: true,
+    },
+    is_active: true,
+  },
+];
+
+// Precomputed SHA-256 of "demo-love-letter" so sample envelope works synchronously on first render
+const DEMO_SAMPLE_TOKEN = 'demo-love-letter';
+let cachedDbPromise: Promise<DemoDB> | null = null;
+
+async function createSeedDb(): Promise<DemoDB> {
+  const now = new Date().toISOString();
+  const sampleHash = await sha256Hex(DEMO_SAMPLE_TOKEN);
+  const demoUserId = 'user-demo-001';
+  const adminUserId = 'user-admin-001';
+
+  return {
+    users: [
+      { id: demoUserId, email: 'demo@dearly.app', password: 'dearly123' },
+      { id: adminUserId, email: 'admin@dearly.app', password: 'admin123' },
+    ],
+    currentUserId: null,
+    profiles: [
+      {
+        id: demoUserId,
+        email: 'demo@dearly.app',
+        display_name: 'Nadia Kirana',
+        avatar_url: null,
+        preferred_language: 'id',
+        role: 'user',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: adminUserId,
+        email: 'admin@dearly.app',
+        display_name: 'Admin Dearly',
+        avatar_url: null,
+        preferred_language: 'id',
+        role: 'admin',
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    templates: SEED_TEMPLATES,
+    musicTracks: SEED_MUSIC,
+    letters: [
+      {
+        id: 'ltr-sample-001',
+        user_id: demoUserId,
+        template_id: 'tpl-rosewood',
+        music_track_id: 'trk-piano-rain',
+        title: 'Untuk Sore yang Selalu Kutunggu',
+        recipient_name: 'Raka Pratama',
+        content:
+          '<p>Halo Raka,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
+        status: 'published',
+        design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Nadia' },
+        share_token_hash: sampleHash,
+        has_password: false,
+        password_hash: null,
+        scheduled_at: null,
+        published_at: now,
+        expires_at: null,
+        max_views: null,
+        view_count: 3,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+        last_share_token: DEMO_SAMPLE_TOKEN,
+      },
+      {
+        id: 'ltr-draft-002',
+        user_id: demoUserId,
+        template_id: 'tpl-parchment',
+        music_track_id: 'trk-paper-boat',
+        title: 'Catatan Terima Kasih untuk Ibu',
+        recipient_name: 'Ibu Tersayang',
+        content:
+          '<p>Bu, terima kasih untuk setiap doa yang tidak pernah putus di setiap langkahku...</p>',
+        status: 'draft',
+        design_config: { ...SEED_TEMPLATES[1].design_config },
+        share_token_hash: null,
+        has_password: false,
+        password_hash: null,
+        scheduled_at: null,
+        published_at: null,
+        expires_at: null,
+        max_views: null,
+        view_count: 0,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+        last_share_token: null,
+      },
+    ],
+    letterMedia: [],
+    letterRecipients: [
+      {
+        id: 'rcp-001',
+        letter_id: 'ltr-sample-001',
+        recipient_name: 'Raka Pratama',
+        recipient_email: null,
+        created_at: now,
+      },
+    ],
+    letterEvents: [
+      {
+        id: 'evt-001',
+        letter_id: 'ltr-sample-001',
+        event_type: 'letter_published',
+        metadata: {},
+        created_at: now,
+      },
+    ],
+    letterFavorites: [
+      {
+        id: 'fav-001',
+        user_id: demoUserId,
+        letter_id: 'ltr-sample-001',
+        created_at: now,
+      },
+    ],
+    plans: SEED_PLANS,
+    subscriptions: [],
+    payments: [],
+  };
+}
+
+async function getDb(): Promise<DemoDB> {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) {
+    return JSON.parse(raw) as DemoDB;
+  }
+  if (!cachedDbPromise) {
+    cachedDbPromise = createSeedDb().then((db) => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      return db;
+    });
+  }
+  return cachedDbPromise;
+}
+
+function saveDb(db: DemoDB) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+}
+
+function processScheduledAndExpired(db: DemoDB): boolean {
+  const now = Date.now();
+  let changed = false;
+  for (const l of db.letters) {
+    if (l.status === 'scheduled' && l.scheduled_at && new Date(l.scheduled_at).getTime() <= now) {
+      l.status = 'published';
+      l.published_at = l.published_at ?? new Date().toISOString();
+      changed = true;
+    }
+    if (l.status === 'published' && l.expires_at && new Date(l.expires_at).getTime() <= now) {
+      l.status = 'expired';
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export const demoStore = {
+  async getSessionProfile(): Promise<Profile | null> {
+    const db = await getDb();
+    if (!db.currentUserId) return null;
+    return db.profiles.find((p) => p.id === db.currentUserId) ?? null;
+  },
+
+  async signIn(email: string, password: string): Promise<Profile> {
+    const db = await getDb();
+    const user = db.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+    if (!user || user.password !== password) {
+      throw new Error('Email atau password tidak valid.');
+    }
+    db.currentUserId = user.id;
+    saveDb(db);
+    const profile = db.profiles.find((p) => p.id === user.id)!;
+    return profile;
+  },
+
+  async signUp(email: string, password: string, displayName: string, lang: 'id' | 'en'): Promise<Profile> {
+    const db = await getDb();
+    if (db.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+      throw new Error('Email sudah terdaftar.');
+    }
+    const id = `user-${crypto.randomUUID()}`;
+    const now = new Date().toISOString();
+    db.users.push({ id, email, password });
+    const profile: Profile = {
+      id,
+      email,
+      display_name: displayName || email.split('@')[0],
+      avatar_url: null,
+      preferred_language: lang,
+      role: 'user',
+      created_at: now,
+      updated_at: now,
+    };
+    db.profiles.push(profile);
+    db.currentUserId = id;
+    saveDb(db);
+    return profile;
+  },
+
+  async signOut() {
+    const db = await getDb();
+    db.currentUserId = null;
+    saveDb(db);
+  },
+
+  async updateProfile(userId: string, patch: Partial<Pick<Profile, 'display_name' | 'preferred_language' | 'avatar_url'>>): Promise<Profile> {
+    const db = await getDb();
+    const p = db.profiles.find((x) => x.id === userId);
+    if (!p) throw new Error('Profile not found');
+    Object.assign(p, patch, { updated_at: new Date().toISOString() });
+    saveDb(db);
+    return p;
+  },
+
+  async deleteAccount(userId: string) {
+    const db = await getDb();
+    db.letters = db.letters.filter((l) => l.user_id !== userId);
+    db.letterFavorites = db.letterFavorites.filter((f) => f.user_id !== userId);
+    db.profiles = db.profiles.filter((p) => p.id !== userId);
+    db.users = db.users.filter((u) => u.id !== userId);
+    if (db.currentUserId === userId) db.currentUserId = null;
+    saveDb(db);
+  },
+
+  async listTemplates(includeInactive = false): Promise<LetterTemplate[]> {
+    const db = await getDb();
+    return db.templates.filter((t) => includeInactive || t.is_active);
+  },
+
+  async listMusicTracks(includeInactive = false): Promise<MusicTrack[]> {
+    const db = await getDb();
+    return db.musicTracks.filter((m) => includeInactive || m.is_active);
+  },
+
+  async listLetters(userId: string): Promise<Letter[]> {
+    const db = await getDb();
+    if (processScheduledAndExpired(db)) saveDb(db);
+    return db.letters
+      .filter((l) => l.user_id === userId)
+      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  },
+
+  async getLetter(userId: string, letterId: string): Promise<Letter | null> {
+    const db = await getDb();
+    if (processScheduledAndExpired(db)) saveDb(db);
+    const letter = db.letters.find((l) => l.id === letterId);
+    if (!letter || letter.user_id !== userId) return null;
+    return letter;
+  },
+
+  async createLetter(
+    userId: string,
+    payload: {
+      title: string;
+      recipient_name: string;
+      content: string;
+      template_id?: string | null;
+      music_track_id?: string | null;
+      design_config: LetterDesignConfig;
+    }
+  ): Promise<Letter> {
+    const db = await getDb();
+    const now = new Date().toISOString();
+    const letter: Letter = {
+      id: `ltr-${crypto.randomUUID()}`,
+      user_id: userId,
+      template_id: payload.template_id ?? null,
+      music_track_id: payload.music_track_id ?? null,
+      title: payload.title || 'Surat Tanpa Judul',
+      recipient_name: payload.recipient_name || '',
+      content: sanitizeLetterHtml(payload.content || ''),
+      status: 'draft',
+      design_config: payload.design_config,
+      share_token_hash: null,
+      has_password: false,
+      password_hash: null,
+      scheduled_at: null,
+      published_at: null,
+      expires_at: null,
+      max_views: null,
+      view_count: 0,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+      last_share_token: null,
+    };
+    db.letters.unshift(letter);
+    saveDb(db);
+    return letter;
+  },
+
+  async updateLetter(
+    userId: string,
+    letterId: string,
+    patch: Partial<
+      Pick<
+        Letter,
+        | 'title'
+        | 'recipient_name'
+        | 'content'
+        | 'template_id'
+        | 'music_track_id'
+        | 'design_config'
+        | 'status'
+        | 'is_active'
+      >
+    >
+  ): Promise<Letter> {
+    const db = await getDb();
+    const letter = db.letters.find((l) => l.id === letterId && l.user_id === userId);
+    if (!letter) throw new Error('Letter not found');
+    if (patch.content !== undefined) {
+      patch.content = sanitizeLetterHtml(patch.content);
+    }
+    Object.assign(letter, patch, { updated_at: new Date().toISOString() });
+    saveDb(db);
+    return letter;
+  },
+
+  async deleteLetter(userId: string, letterId: string) {
+    const db = await getDb();
+    db.letters = db.letters.filter((l) => !(l.id === letterId && l.user_id === userId));
+    db.letterMedia = db.letterMedia.filter((m) => m.letter_id !== letterId);
+    db.letterFavorites = db.letterFavorites.filter((f) => f.letter_id !== letterId);
+    saveDb(db);
+  },
+
+  async listLetterMedia(letterId: string): Promise<LetterMedia[]> {
+    const db = await getDb();
+    return db.letterMedia
+      .filter((m) => m.letter_id === letterId)
+      .sort((a, b) => a.sort_order - b.sort_order);
+  },
+
+  async addLetterMedia(
+    letterId: string,
+    media: Omit<LetterMedia, 'id' | 'letter_id' | 'created_at'>
+  ): Promise<LetterMedia> {
+    const db = await getDb();
+    const record: LetterMedia = {
+      ...media,
+      id: `med-${crypto.randomUUID()}`,
+      letter_id: letterId,
+      created_at: new Date().toISOString(),
+    };
+    db.letterMedia.push(record);
+    saveDb(db);
+    return record;
+  },
+
+  async removeLetterMedia(mediaId: string) {
+    const db = await getDb();
+    db.letterMedia = db.letterMedia.filter((m) => m.id !== mediaId);
+    saveDb(db);
+  },
+
+  async listFavorites(userId: string): Promise<string[]> {
+    const db = await getDb();
+    return db.letterFavorites.filter((f) => f.user_id === userId).map((f) => f.letter_id);
+  },
+
+  async toggleFavorite(userId: string, letterId: string): Promise<boolean> {
+    const db = await getDb();
+    const idx = db.letterFavorites.findIndex(
+      (f) => f.user_id === userId && f.letter_id === letterId
+    );
+    if (idx >= 0) {
+      db.letterFavorites.splice(idx, 1);
+      saveDb(db);
+      return false;
+    }
+    db.letterFavorites.push({
+      id: `fav-${crypto.randomUUID()}`,
+      user_id: userId,
+      letter_id: letterId,
+      created_at: new Date().toISOString(),
+    });
+    saveDb(db);
+    return true;
+  },
+
+  async listLetterEvents(letterId: string): Promise<LetterEvent[]> {
+    const db = await getDb();
+    return db.letterEvents
+      .filter((e) => e.letter_id === letterId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  },
+
+  async publishLetter(
+    userId: string,
+    params: {
+      letterId: string;
+      password?: string | null;
+      expiresAt?: string | null;
+      maxViews?: number | null;
+      scheduledAt?: string | null;
+    }
+  ): Promise<{ letter: Letter; shareToken: string }> {
+    const db = await getDb();
+    const letter = db.letters.find((l) => l.id === params.letterId && l.user_id === userId);
+    if (!letter) throw new Error('Letter not found');
+
+    const rawToken = generateRandomToken(20);
+    const tokenHash = await sha256Hex(rawToken);
+    const passwordHash = params.password ? await hashPasswordLocal(params.password) : null;
+
+    const now = new Date();
+    const scheduleDate = params.scheduledAt ? new Date(params.scheduledAt) : null;
+    const isScheduled = scheduleDate !== null && scheduleDate.getTime() > now.getTime();
+
+    letter.share_token_hash = tokenHash;
+    letter.password_hash = passwordHash;
+    letter.has_password = Boolean(passwordHash);
+    letter.expires_at = params.expiresAt || null;
+    letter.max_views = params.maxViews && params.maxViews > 0 ? params.maxViews : null;
+    letter.scheduled_at = isScheduled ? scheduleDate!.toISOString() : null;
+    letter.published_at = isScheduled ? null : now.toISOString();
+    letter.status = isScheduled ? 'scheduled' : 'published';
+    letter.is_active = true;
+    letter.last_share_token = rawToken;
+    letter.updated_at = now.toISOString();
+
+    db.letterEvents.push({
+      id: `evt-${crypto.randomUUID()}`,
+      letter_id: letter.id,
+      event_type: 'letter_published',
+      metadata: { scheduled: isScheduled },
+      created_at: now.toISOString(),
+    });
+
+    saveDb(db);
+    return { letter, shareToken: rawToken };
+  },
+
+  async getPublicLetter(token: string): Promise<PublicLetterResponse> {
+    const db = await getDb();
+    if (processScheduledAndExpired(db)) saveDb(db);
+
+    const tokenHash = await sha256Hex(token);
+    const letter = db.letters.find((l) => l.share_token_hash === tokenHash);
+    if (!letter) throw new Error('not_found');
+    if (!letter.is_active || letter.status === 'disabled') throw new Error('disabled');
+    if (letter.status === 'draft' || letter.status === 'scheduled' || letter.status === 'archived') {
+      throw new Error('unavailable');
+    }
+    if (letter.status === 'expired' || (letter.expires_at && new Date(letter.expires_at) <= new Date())) {
+      letter.status = 'expired';
+      saveDb(db);
+      throw new Error('expired');
+    }
+    if (letter.max_views !== null && letter.view_count >= letter.max_views) {
+      throw new Error('max_views_reached');
+    }
+
+    if (letter.password_hash) {
+      return {
+        requiresPassword: true,
+        letterMeta: {
+          id: letter.id,
+          title: letter.title,
+          recipient_name: letter.recipient_name,
+          envelopeColor: letter.design_config.envelopeColor,
+          sealColor: letter.design_config.sealColor,
+        },
+      };
+    }
+
+    letter.view_count += 1;
+    db.letterEvents.push({
+      id: `evt-${crypto.randomUUID()}`,
+      letter_id: letter.id,
+      event_type: 'letter_opened',
+      metadata: { view_count: letter.view_count },
+      created_at: new Date().toISOString(),
+    });
+    saveDb(db);
+
+    const media = db.letterMedia.filter((m) => m.letter_id === letter.id);
+    const musicTrack = letter.music_track_id
+      ? db.musicTracks.find((t) => t.id === letter.music_track_id) ?? null
+      : null;
+
+    return {
+      requiresPassword: false,
+      letter: {
+        id: letter.id,
+        title: letter.title,
+        recipient_name: letter.recipient_name,
+        content: letter.content,
+        design_config: letter.design_config,
+        published_at: letter.published_at,
+        view_count: letter.view_count,
+        max_views: letter.max_views,
+      },
+      media,
+      musicTrack,
+    };
+  },
+
+  async unlockPublicLetter(token: string, password: string): Promise<PublicLetterResponse> {
+    const db = await getDb();
+    const tokenHash = await sha256Hex(token);
+    const letter = db.letters.find((l) => l.share_token_hash === tokenHash);
+    if (!letter) throw new Error('not_found');
+    if (!letter.password_hash) throw new Error('not_password_protected');
+
+    const ok = await verifyPasswordLocal(password, letter.password_hash);
+    if (!ok) throw new Error('invalid_password');
+
+    if (letter.max_views !== null && letter.view_count >= letter.max_views) {
+      throw new Error('max_views_reached');
+    }
+
+    letter.view_count += 1;
+    db.letterEvents.push({
+      id: `evt-${crypto.randomUUID()}`,
+      letter_id: letter.id,
+      event_type: 'letter_opened',
+      metadata: { unlocked: true, view_count: letter.view_count },
+      created_at: new Date().toISOString(),
+    });
+    saveDb(db);
+
+    const media = db.letterMedia.filter((m) => m.letter_id === letter.id);
+    const musicTrack = letter.music_track_id
+      ? db.musicTracks.find((t) => t.id === letter.music_track_id) ?? null
+      : null;
+
+    return {
+      requiresPassword: false,
+      letter: {
+        id: letter.id,
+        title: letter.title,
+        recipient_name: letter.recipient_name,
+        content: letter.content,
+        design_config: letter.design_config,
+        published_at: letter.published_at,
+        view_count: letter.view_count,
+        max_views: letter.max_views,
+      },
+      media,
+      musicTrack,
+    };
+  },
+
+  async logPublicEvent(token: string, eventType: 'envelope_opened' | 'audio_played' | 'letter_viewed') {
+    const db = await getDb();
+    const tokenHash = await sha256Hex(token);
+    const letter = db.letters.find((l) => l.share_token_hash === tokenHash);
+    if (!letter) return;
+    db.letterEvents.push({
+      id: `evt-${crypto.randomUUID()}`,
+      letter_id: letter.id,
+      event_type: eventType,
+      metadata: {},
+      created_at: new Date().toISOString(),
+    });
+    saveDb(db);
+  },
+
+  async listPlans(): Promise<SubscriptionPlan[]> {
+    const db = await getDb();
+    return db.plans.filter((p) => p.is_active);
+  },
+
+  async getUserSubscription(userId: string): Promise<Subscription | null> {
+    const db = await getDb();
+    const sub = db.subscriptions.find((s) => s.user_id === userId && s.status === 'active');
+    if (!sub) return null;
+    const plan = db.plans.find((p) => p.id === sub.plan_id);
+    return { ...sub, plan };
+  },
+
+  async simulateUpgradePremium(userId: string): Promise<Subscription> {
+    const db = await getDb();
+    const premiumPlan = db.plans.find((p) => p.code === 'premium');
+    if (!premiumPlan) throw new Error('Premium plan missing');
+    const now = new Date();
+    const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    for (const s of db.subscriptions) {
+      if (s.user_id === userId && s.status === 'active') s.status = 'canceled';
+    }
+    const sub: Subscription = {
+      id: `sub-${crypto.randomUUID()}`,
+      user_id: userId,
+      plan_id: premiumPlan.id,
+      status: 'active',
+      starts_at: now.toISOString(),
+      ends_at: endsAt.toISOString(),
+      created_at: now.toISOString(),
+      plan: premiumPlan,
+    };
+    db.subscriptions.push(sub);
+    db.payments.push({
+      id: `pay-${crypto.randomUUID()}`,
+      user_id: userId,
+      subscription_id: sub.id,
+      provider: 'demo_checkout',
+      provider_reference: `DEMO-${Date.now()}`,
+      amount: premiumPlan.price,
+      currency: premiumPlan.currency,
+      status: 'paid',
+      paid_at: now.toISOString(),
+      created_at: now.toISOString(),
+    });
+    saveDb(db);
+    return sub;
+  },
+
+  // Admin methods
+  async adminGetOverview() {
+    const db = await getDb();
+    return {
+      profiles: db.profiles,
+      templates: db.templates,
+      musicTracks: db.musicTracks,
+      letters: db.letters,
+      payments: db.payments,
+      subscriptions: db.subscriptions,
+      plans: db.plans,
+    };
+  },
+
+  async adminToggleTemplate(id: string, is_active: boolean) {
+    const db = await getDb();
+    const t = db.templates.find((x) => x.id === id);
+    if (t) t.is_active = is_active;
+    saveDb(db);
+  },
+
+  async adminCreateTemplate(tpl: Omit<LetterTemplate, 'id' | 'created_at'>) {
+    const db = await getDb();
+    db.templates.unshift({
+      ...tpl,
+      id: `tpl-${crypto.randomUUID()}`,
+      created_at: new Date().toISOString(),
+    });
+    saveDb(db);
+  },
+
+  async adminToggleMusic(id: string, is_active: boolean) {
+    const db = await getDb();
+    const m = db.musicTracks.find((x) => x.id === id);
+    if (m) m.is_active = is_active;
+    saveDb(db);
+  },
+
+  async adminDisableLetter(id: string, is_active: boolean) {
+    const db = await getDb();
+    const l = db.letters.find((x) => x.id === id);
+    if (l) {
+      l.is_active = is_active;
+      l.status = is_active ? 'published' : 'disabled';
+    }
+    saveDb(db);
+  },
+};

@@ -1,0 +1,457 @@
+import {
+  Letter,
+  LetterDesignConfig,
+  LetterEvent,
+  LetterMedia,
+  LetterTemplate,
+  MediaType,
+  MusicTrack,
+  Profile,
+  PublicLetterResponse,
+  Subscription,
+  SubscriptionPlan,
+} from '@/types';
+import { demoStore } from './demoStore';
+import { sanitizeLetterHtml } from './sanitize';
+import { isSupabaseConfigured, supabase } from './supabase';
+
+function fileToDataUrl(file: File | Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export const api = {
+  isDemoMode: !isSupabaseConfigured,
+
+  async getSessionProfile(): Promise<Profile | null> {
+    if (!supabase) return demoStore.getSessionProfile();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+    if (error || !data) return null;
+    return { ...data, email: user.email } as Profile;
+  },
+
+  async signIn(email: string, password: string): Promise<Profile> {
+    if (!supabase) return demoStore.signIn(email, password);
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error || !data.user) throw new Error(error?.message || 'Login failed');
+    const profile = await this.getSessionProfile();
+    if (!profile) throw new Error('Profile not found');
+    return profile;
+  },
+
+  async signUp(email: string, password: string, displayName: string, lang: 'id' | 'en'): Promise<Profile> {
+    if (!supabase) return demoStore.signUp(email, password, displayName, lang);
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { display_name: displayName, preferred_language: lang } },
+    });
+    if (error || !data.user) throw new Error(error?.message || 'Sign up failed');
+    const profile = await this.getSessionProfile();
+    return (
+      profile ?? {
+        id: data.user.id,
+        email: data.user.email,
+        display_name: displayName,
+        avatar_url: null,
+        preferred_language: lang,
+        role: 'user',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }
+    );
+  },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async signOut(): Promise<void> {
+    if (!supabase) return demoStore.signOut();
+    await supabase.auth.signOut();
+  },
+
+  async updateProfile(
+    userId: string,
+    patch: Partial<Pick<Profile, 'display_name' | 'preferred_language' | 'avatar_url'>>
+  ): Promise<Profile> {
+    if (!supabase) return demoStore.updateProfile(userId, patch);
+    const { data, error } = await supabase
+      .from('profiles')
+      .update(patch)
+      .eq('id', userId)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Profile;
+  },
+
+  async deleteAccount(userId: string): Promise<void> {
+    if (!supabase) return demoStore.deleteAccount(userId);
+    await supabase.from('letters').delete().eq('user_id', userId);
+    await supabase.auth.signOut();
+  },
+
+  async listTemplates(includeInactive = false): Promise<LetterTemplate[]> {
+    if (!supabase) return demoStore.listTemplates(includeInactive);
+    let q = supabase.from('letter_templates').select('*').order('created_at', { ascending: true });
+    if (!includeInactive) q = q.eq('is_active', true);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as LetterTemplate[];
+  },
+
+  async listMusicTracks(includeInactive = false): Promise<MusicTrack[]> {
+    if (!supabase) return demoStore.listMusicTracks(includeInactive);
+    let q = supabase.from('music_tracks').select('*').order('created_at', { ascending: true });
+    if (!includeInactive) q = q.eq('is_active', true);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MusicTrack[];
+  },
+
+  async listLetters(userId: string): Promise<Letter[]> {
+    if (!supabase) return demoStore.listLetters(userId);
+    const { data, error } = await supabase
+      .from('letters')
+      .select('*')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Letter[]).map((l) => ({
+      ...l,
+      has_password: Boolean(l.password_hash),
+    }));
+  },
+
+  async getLetter(userId: string, letterId: string): Promise<Letter | null> {
+    if (!supabase) return demoStore.getLetter(userId, letterId);
+    const { data, error } = await supabase
+      .from('letters')
+      .select('*')
+      .eq('id', letterId)
+      .eq('user_id', userId)
+      .single();
+    if (error || !data) return null;
+    return { ...(data as Letter), has_password: Boolean(data.password_hash) };
+  },
+
+  async createLetter(
+    userId: string,
+    payload: {
+      title: string;
+      recipient_name: string;
+      content: string;
+      template_id?: string | null;
+      music_track_id?: string | null;
+      design_config: LetterDesignConfig;
+    }
+  ): Promise<Letter> {
+    if (!supabase) return demoStore.createLetter(userId, payload);
+    const { data, error } = await supabase
+      .from('letters')
+      .insert({
+        user_id: userId,
+        template_id: payload.template_id ?? null,
+        music_track_id: payload.music_track_id ?? null,
+        title: payload.title || 'Surat Tanpa Judul',
+        recipient_name: payload.recipient_name || '',
+        content: sanitizeLetterHtml(payload.content || ''),
+        design_config: payload.design_config,
+        status: 'draft',
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Letter;
+  },
+
+  async updateLetter(
+    userId: string,
+    letterId: string,
+    patch: Partial<
+      Pick<
+        Letter,
+        | 'title'
+        | 'recipient_name'
+        | 'content'
+        | 'template_id'
+        | 'music_track_id'
+        | 'design_config'
+        | 'status'
+        | 'is_active'
+      >
+    >
+  ): Promise<Letter> {
+    if (!supabase) return demoStore.updateLetter(userId, letterId, patch);
+    const cleanPatch = { ...patch };
+    if (cleanPatch.content !== undefined) {
+      cleanPatch.content = sanitizeLetterHtml(cleanPatch.content);
+    }
+    const { data, error } = await supabase
+      .from('letters')
+      .update(cleanPatch)
+      .eq('id', letterId)
+      .eq('user_id', userId)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as Letter;
+  },
+
+  async deleteLetter(userId: string, letterId: string): Promise<void> {
+    if (!supabase) return demoStore.deleteLetter(userId, letterId);
+    const { error } = await supabase.from('letters').delete().eq('id', letterId).eq('user_id', userId);
+    if (error) throw new Error(error.message);
+  },
+
+  async listLetterMedia(letterId: string): Promise<LetterMedia[]> {
+    if (!supabase) return demoStore.listLetterMedia(letterId);
+    const { data, error } = await supabase
+      .from('letter_media')
+      .select('*')
+      .eq('letter_id', letterId)
+      .order('sort_order', { ascending: true });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as LetterMedia[];
+    return Promise.all(
+      rows.map(async (m) => {
+        const bucket = m.media_type === 'image' ? 'letter-images' : 'letter-audio';
+        const { data: signed } = await supabase!.storage.from(bucket).createSignedUrl(m.storage_path, 3600);
+        return { ...m, signedUrl: signed?.signedUrl ?? null };
+      })
+    );
+  },
+
+  async uploadLetterMedia(
+    userId: string,
+    letterId: string,
+    mediaType: MediaType,
+    file: File | Blob,
+    filename: string,
+    durationSeconds?: number
+  ): Promise<LetterMedia> {
+    if (!supabase) {
+      const dataUrl = await fileToDataUrl(file);
+      return demoStore.addLetterMedia(letterId, {
+        media_type: mediaType,
+        storage_path: dataUrl,
+        original_filename: filename,
+        mime_type: file.type || (mediaType === 'image' ? 'image/jpeg' : 'audio/webm'),
+        file_size: file.size,
+        duration_seconds: durationSeconds ?? null,
+        sort_order: Date.now(),
+        signedUrl: dataUrl,
+      });
+    }
+
+    const bucket = mediaType === 'image' ? 'letter-images' : 'letter-audio';
+    const ext = filename.split('.').pop() || (mediaType === 'image' ? 'jpg' : 'webm');
+    const path = `${userId}/${letterId}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from(bucket).upload(path, file, {
+      contentType: file.type,
+      upsert: false,
+    });
+    if (upErr) throw new Error(upErr.message);
+
+    const { data, error } = await supabase
+      .from('letter_media')
+      .insert({
+        letter_id: letterId,
+        media_type: mediaType,
+        storage_path: path,
+        original_filename: filename,
+        mime_type: file.type || 'application/octet-stream',
+        file_size: file.size,
+        duration_seconds: durationSeconds ?? null,
+        sort_order: 0,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    const { data: signed } = await supabase.storage.from(bucket).createSignedUrl(path, 3600);
+    return { ...(data as LetterMedia), signedUrl: signed?.signedUrl ?? null };
+  },
+
+  async removeLetterMedia(media: LetterMedia): Promise<void> {
+    if (!supabase) return demoStore.removeLetterMedia(media.id);
+    const bucket = media.media_type === 'image' ? 'letter-images' : 'letter-audio';
+    await supabase.storage.from(bucket).remove([media.storage_path]);
+    await supabase.from('letter_media').delete().eq('id', media.id);
+  },
+
+  async listFavorites(userId: string): Promise<string[]> {
+    if (!supabase) return demoStore.listFavorites(userId);
+    const { data, error } = await supabase
+      .from('letter_favorites')
+      .select('letter_id')
+      .eq('user_id', userId);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r: { letter_id: string }) => r.letter_id);
+  },
+
+  async toggleFavorite(userId: string, letterId: string): Promise<boolean> {
+    if (!supabase) return demoStore.toggleFavorite(userId, letterId);
+    const { data: existing } = await supabase
+      .from('letter_favorites')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('letter_id', letterId)
+      .maybeSingle();
+    if (existing) {
+      await supabase.from('letter_favorites').delete().eq('id', existing.id);
+      return false;
+    }
+    await supabase.from('letter_favorites').insert({ user_id: userId, letter_id: letterId });
+    return true;
+  },
+
+  async listLetterEvents(letterId: string): Promise<LetterEvent[]> {
+    if (!supabase) return demoStore.listLetterEvents(letterId);
+    const { data } = await supabase
+      .from('letter_events')
+      .select('*')
+      .eq('letter_id', letterId)
+      .order('created_at', { ascending: false });
+    return (data ?? []) as LetterEvent[];
+  },
+
+  async publishLetter(
+    userId: string,
+    params: {
+      letterId: string;
+      password?: string | null;
+      expiresAt?: string | null;
+      maxViews?: number | null;
+      scheduledAt?: string | null;
+    }
+  ): Promise<{ letter: Letter; shareToken: string }> {
+    if (!supabase) return demoStore.publishLetter(userId, params);
+    const { data, error } = await supabase.functions.invoke('publish-letter', {
+      body: params,
+    });
+    if (error) throw new Error(error.message);
+    return data as { letter: Letter; shareToken: string };
+  },
+
+  async getPublicLetter(token: string): Promise<PublicLetterResponse> {
+    if (!supabase) return demoStore.getPublicLetter(token);
+    const { data, error } = await supabase.functions.invoke('get-public-letter', {
+      body: { token },
+    });
+    if (error) throw new Error(error.message);
+    if ((data as { error?: string })?.error) {
+      throw new Error((data as { error: string }).error);
+    }
+    return data as PublicLetterResponse;
+  },
+
+  async unlockPublicLetter(token: string, password: string): Promise<PublicLetterResponse> {
+    if (!supabase) return demoStore.unlockPublicLetter(token, password);
+    const { data, error } = await supabase.functions.invoke('unlock-letter', {
+      body: { token, password },
+    });
+    if (error) throw new Error(error.message);
+    if ((data as { error?: string })?.error) {
+      throw new Error((data as { error: string }).error);
+    }
+    return data as PublicLetterResponse;
+  },
+
+  async logPublicEvent(
+    token: string,
+    eventType: 'envelope_opened' | 'audio_played' | 'letter_viewed'
+  ): Promise<void> {
+    if (!supabase) return demoStore.logPublicEvent(token, eventType);
+    await supabase.functions.invoke('get-public-letter', {
+      body: { token, eventType },
+    });
+  },
+
+  async listPlans(): Promise<SubscriptionPlan[]> {
+    if (!supabase) return demoStore.listPlans();
+    const { data, error } = await supabase
+      .from('subscription_plans')
+      .select('*')
+      .eq('is_active', true)
+      .order('price', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as SubscriptionPlan[];
+  },
+
+  async getUserSubscription(userId: string): Promise<Subscription | null> {
+    if (!supabase) return demoStore.getUserSubscription(userId);
+    const { data } = await supabase
+      .from('subscriptions')
+      .select('*, plan:subscription_plans(*)')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .maybeSingle();
+    return (data as Subscription) ?? null;
+  },
+
+  async simulateUpgradePremium(userId: string): Promise<Subscription | null> {
+    if (!supabase) return demoStore.simulateUpgradePremium(userId);
+    throw new Error('Production checkout requires payment provider webhook configuration.');
+  },
+
+  async adminGetOverview() {
+    if (!supabase) return demoStore.adminGetOverview();
+    const [profiles, templates, musicTracks, letters, payments, subscriptions, plans] =
+      await Promise.all([
+        supabase.from('profiles').select('*'),
+        supabase.from('letter_templates').select('*'),
+        supabase.from('music_tracks').select('*'),
+        supabase.from('letters').select('*'),
+        supabase.from('payments').select('*'),
+        supabase.from('subscriptions').select('*'),
+        supabase.from('subscription_plans').select('*'),
+      ]);
+    return {
+      profiles: (profiles.data ?? []) as Profile[],
+      templates: (templates.data ?? []) as LetterTemplate[],
+      musicTracks: (musicTracks.data ?? []) as MusicTrack[],
+      letters: (letters.data ?? []) as Letter[],
+      payments: (payments.data ?? []) as any[],
+      subscriptions: (subscriptions.data ?? []) as Subscription[],
+      plans: (plans.data ?? []) as SubscriptionPlan[],
+    };
+  },
+
+  async adminToggleTemplate(id: string, is_active: boolean) {
+    if (!supabase) return demoStore.adminToggleTemplate(id, is_active);
+    await supabase.from('letter_templates').update({ is_active }).eq('id', id);
+  },
+
+  async adminCreateTemplate(tpl: Omit<LetterTemplate, 'id' | 'created_at'>) {
+    if (!supabase) return demoStore.adminCreateTemplate(tpl);
+    await supabase.from('letter_templates').insert(tpl);
+  },
+
+  async adminToggleMusic(id: string, is_active: boolean) {
+    if (!supabase) return demoStore.adminToggleMusic(id, is_active);
+    await supabase.from('music_tracks').update({ is_active }).eq('id', id);
+  },
+
+  async adminDisableLetter(id: string, is_active: boolean) {
+    if (!supabase) return demoStore.adminDisableLetter(id, is_active);
+    await supabase
+      .from('letters')
+      .update({ is_active, status: is_active ? 'published' : 'disabled' })
+      .eq('id', id);
+  },
+};

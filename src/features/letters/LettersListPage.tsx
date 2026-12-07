@@ -1,0 +1,233 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  Archive,
+  Ban,
+  ExternalLink,
+  Heart,
+  PenLine,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/hooks/useAuthStore';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { LetterStatus } from '@/types';
+import { formatDate } from '@/lib/utils';
+
+const STATUSES: Array<LetterStatus | 'all'> = [
+  'all',
+  'draft',
+  'scheduled',
+  'published',
+  'expired',
+  'archived',
+  'disabled',
+];
+
+export function LettersListPage() {
+  const { t, i18n } = useTranslation();
+  const { profile } = useAuthStore();
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<LetterStatus | 'all'>('all');
+
+  const { data: letters = [], isLoading } = useQuery({
+    queryKey: ['letters', profile?.id],
+    queryFn: () => api.listLetters(profile!.id),
+    enabled: Boolean(profile),
+  });
+
+  const { data: favorites = [] } = useQuery({
+    queryKey: ['favorites', profile?.id],
+    queryFn: () => api.listFavorites(profile!.id),
+    enabled: Boolean(profile),
+  });
+
+  const filtered = letters.filter((l) => {
+    const matchStatus = statusFilter === 'all' || l.status === statusFilter;
+    const q = search.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      l.title.toLowerCase().includes(q) ||
+      l.recipient_name.toLowerCase().includes(q);
+    return matchStatus && matchSearch;
+  });
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['letters', profile?.id] });
+
+  const handleArchive = async (id: string) => {
+    if (!profile) return;
+    await api.updateLetter(profile.id, id, { status: 'archived' });
+    refresh();
+  };
+
+  const handleDisable = async (id: string) => {
+    if (!profile) return;
+    await api.updateLetter(profile.id, id, { status: 'disabled', is_active: false });
+    refresh();
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!profile || !window.confirm(t('letters.confirmDelete'))) return;
+    await api.deleteLetter(profile.id, id);
+    refresh();
+  };
+
+  const handleToggleFav = async (id: string) => {
+    if (!profile) return;
+    await api.toggleFavorite(profile.id, id);
+    queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+  };
+
+  const lang = i18n.language === 'en' ? 'en' : 'id';
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-serif text-3xl font-bold text-[#2C1E21]">{t('letters.title')}</h1>
+        <Link
+          to="/letters/create"
+          className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#6D2135]"
+        >
+          <PenLine className="h-4 w-4" />
+          {t('nav.createLetter')}
+        </Link>
+      </div>
+
+      {/* Filters */}
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C7A7D]" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('letters.searchPlaceholder')}
+            className="w-full rounded-full border border-[#DFD3C3] bg-white py-2 pl-10 pr-4 text-sm focus:border-[#8B2E46] focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {STATUSES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                statusFilter === st
+                  ? 'bg-[#8B2E46] text-white'
+                  : 'border border-[#DFD3C3] bg-white text-[#5C4B4E] hover:border-[#8B2E46]/40'
+              }`}
+            >
+              {st === 'all' ? t('letters.allStatuses') : t(`letters.status.${st}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* List */}
+      <div className="mt-6 space-y-3">
+        {isLoading ? (
+          <div className="rounded-2xl border border-[#E5D7C6] bg-white p-10 text-center text-sm text-[#6E5D60]">
+            Loading...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#D8C9B8] bg-white/70 p-10 text-center text-sm text-[#6E5D60]">
+            {t('dashboard.emptyLetters')}
+          </div>
+        ) : (
+          filtered.map((letter) => {
+            const isFav = favorites.includes(letter.id);
+            return (
+              <div
+                key={letter.id}
+                className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E5D7C6] bg-white p-5 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Link
+                      to={`/letters/${letter.id}/edit`}
+                      className="font-serif text-xl font-semibold text-[#2C1E21] hover:text-[#8B2E46]"
+                    >
+                      {letter.title}
+                    </Link>
+                    <StatusBadge status={letter.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-[#6E5D60]">
+                    {t('letters.to')}: <span className="font-semibold">{letter.recipient_name || '-'}</span> ·{' '}
+                    {formatDate(letter.updated_at, lang)} · {t('letters.views')}: {letter.view_count}
+                    {letter.max_views ? ` / ${letter.max_views}` : ''}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleFav(letter.id)}
+                    className={`rounded-full border border-[#EAE0D2] p-2 ${
+                      isFav ? 'text-[#8B2E46]' : 'text-[#8C7A7D]'
+                    }`}
+                    title={t('letters.favorite')}
+                  >
+                    <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                  </button>
+
+                  {letter.last_share_token && letter.status === 'published' && (
+                    <Link
+                      to={`/letter/${letter.last_share_token}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-[#5B7065] hover:border-[#5B7065]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      {t('letters.preview')}
+                    </Link>
+                  )}
+
+                  <Link
+                    to={`/letters/${letter.id}/edit`}
+                    className="rounded-full bg-[#8B2E46] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#6D2135]"
+                  >
+                    {t('letters.edit')}
+                  </Link>
+
+                  {letter.status === 'published' && (
+                    <button
+                      type="button"
+                      onClick={() => handleDisable(letter.id)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-[#6E5D60] hover:border-rose-400 hover:text-rose-700"
+                      title={t('letters.disableLink')}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  {letter.status !== 'archived' && (
+                    <button
+                      type="button"
+                      onClick={() => handleArchive(letter.id)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-[#6E5D60] hover:border-[#8B2E46]"
+                      title={t('letters.archive')}
+                    >
+                      <Archive className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(letter.id)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                    title={t('letters.delete')}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,189 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Eye, Heart, Mail, PenLine, Send, Sparkles } from 'lucide-react';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/hooks/useAuthStore';
+import { StatusBadge } from '@/components/shared/StatusBadge';
+import { formatDate } from '@/lib/utils';
+
+export function DashboardPage() {
+  const { t, i18n } = useTranslation();
+  const { profile } = useAuthStore();
+  const queryClient = useQueryClient();
+
+  const { data: letters = [], isLoading } = useQuery({
+    queryKey: ['letters', profile?.id],
+    queryFn: () => api.listLetters(profile!.id),
+    enabled: Boolean(profile),
+  });
+
+  const { data: favorites = [] } = useQuery({
+    queryKey: ['favorites', profile?.id],
+    queryFn: () => api.listFavorites(profile!.id),
+    enabled: Boolean(profile),
+  });
+
+  const toggleFav = async (letterId: string) => {
+    if (!profile) return;
+    await api.toggleFavorite(profile.id, letterId);
+    queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+  };
+
+  const publishedCount = letters.filter((l) => l.status === 'published').length;
+  const draftCount = letters.filter((l) => l.status === 'draft').length;
+  const totalViews = letters.reduce((sum, l) => sum + (l.view_count || 0), 0);
+  const favoriteLetters = letters.filter((l) => favorites.includes(l.id));
+  const lang = i18n.language === 'en' ? 'en' : 'id';
+
+  const stats = [
+    { label: t('dashboard.totalLetters'), value: letters.length, icon: Mail },
+    { label: t('dashboard.publishedLetters'), value: publishedCount, icon: Send },
+    { label: t('dashboard.draftLetters'), value: draftCount, icon: PenLine },
+    { label: t('dashboard.totalViews'), value: totalViews, icon: Eye },
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-3xl font-bold text-[#2C1E21]">
+            {t('dashboard.welcome', { name: profile?.display_name || 'Writer' })}
+          </h1>
+          <p className="mt-1 text-sm text-[#6E5D60]">{t('dashboard.subtitle')}</p>
+        </div>
+
+        <Link
+          to="/letters/create"
+          className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#6D2135]"
+        >
+          <Sparkles className="h-4 w-4" />
+          {t('nav.createLetter')}
+        </Link>
+      </div>
+
+      {/* Stats */}
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {stats.map((st) => (
+          <div
+            key={st.label}
+            className="rounded-2xl border border-[#E5D7C6] bg-white p-5 shadow-xs"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#6E5D60]">
+                {st.label}
+              </span>
+              <st.icon className="h-4 w-4 text-[#8B2E46]" />
+            </div>
+            <p className="mt-2 font-serif text-3xl font-bold text-[#2C1E21]">{st.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Recent & Favorites */}
+      <div className="mt-10 grid gap-8 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-serif text-xl font-bold text-[#2C1E21]">
+              {t('dashboard.recentLetters')}
+            </h2>
+            <Link to="/letters" className="text-xs font-semibold text-[#8B2E46] hover:underline">
+              {t('nav.letters')} →
+            </Link>
+          </div>
+
+          {isLoading ? (
+            <div className="rounded-2xl border border-[#E5D7C6] bg-white p-8 text-center text-sm text-[#6E5D60]">
+              Loading...
+            </div>
+          ) : letters.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#D8C9B8] bg-white/70 p-10 text-center">
+              <p className="text-sm text-[#6E5D60]">{t('dashboard.emptyLetters')}</p>
+              <Link
+                to="/letters/create"
+                className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2 text-xs font-semibold text-white"
+              >
+                {t('nav.createLetter')}
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {letters.slice(0, 5).map((letter) => {
+                const isFav = favorites.includes(letter.id);
+                return (
+                  <div
+                    key={letter.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5D7C6] bg-white p-4 transition hover:border-[#8B2E46]/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5">
+                        <Link
+                          to={`/letters/${letter.id}/edit`}
+                          className="truncate font-serif text-lg font-semibold text-[#2C1E21] hover:text-[#8B2E46]"
+                        >
+                          {letter.title}
+                        </Link>
+                        <StatusBadge status={letter.status} />
+                      </div>
+                      <p className="mt-1 text-xs text-[#6E5D60]">
+                        {t('letters.to')}: <span className="font-medium">{letter.recipient_name || '-'}</span> ·{' '}
+                        {formatDate(letter.updated_at, lang)} · {t('letters.views')}: {letter.view_count}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleFav(letter.id)}
+                        className={`rounded-full p-2 transition ${
+                          isFav ? 'text-[#8B2E46]' : 'text-[#A09092] hover:text-[#8B2E46]'
+                        }`}
+                        title={t('letters.favorite')}
+                      >
+                        <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                      </button>
+                      <Link
+                        to={`/letters/${letter.id}/edit`}
+                        className="rounded-full border border-[#DFD3C3] px-3.5 py-1.5 text-xs font-semibold text-[#2C1E21] hover:border-[#8B2E46] hover:text-[#8B2E46]"
+                      >
+                        {t('letters.edit')}
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h2 className="mb-4 font-serif text-xl font-bold text-[#2C1E21]">
+            {t('dashboard.favorites')}
+          </h2>
+          <div className="rounded-2xl border border-[#E5D7C6] bg-[#FFFDF8] p-5">
+            {favoriteLetters.length === 0 ? (
+              <p className="text-xs text-[#6E5D60]">
+                Tandai surat dengan ikon hati untuk akses cepat di sini.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {favoriteLetters.map((l) => (
+                  <Link
+                    key={l.id}
+                    to={`/letters/${l.id}/edit`}
+                    className="block rounded-xl border border-[#EAE0D2] bg-white p-3 hover:border-[#8B2E46]/40"
+                  >
+                    <p className="font-serif text-sm font-semibold text-[#2C1E21]">{l.title}</p>
+                    <p className="mt-0.5 text-xs text-[#6E5D60]">
+                      {t('letters.to')}: {l.recipient_name || '-'}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

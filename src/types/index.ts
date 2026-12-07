@@ -1,0 +1,199 @@
+export type Language = 'id' | 'en';
+
+export type UserRole = 'user' | 'admin';
+
+export type LetterStatus =
+  | 'draft'
+  | 'scheduled'
+  | 'published'
+  | 'expired'
+  | 'archived'
+  | 'disabled';
+
+export type MediaType = 'image' | 'audio' | 'voice';
+
+export type LetterEventType =
+  | 'letter_published'
+  | 'letter_opened'
+  | 'envelope_opened'
+  | 'letter_viewed'
+  | 'audio_played';
+
+export type PaperStyle =
+  | 'paper-cream'
+  | 'paper-vintage'
+  | 'paper-blush'
+  | 'paper-midnight'
+  | 'paper-sage';
+
+export type OrnamentType = 'none' | 'floral' | 'hearts' | 'stars' | 'botanical';
+
+export type AnimationEffect = 'none' | 'petals' | 'confetti' | 'typewriter';
+
+export interface LetterDesignConfig {
+  paperStyle: PaperStyle;
+  fontFamily: 'Playfair Display' | 'Cormorant Garamond' | 'Lora' | 'Caveat' | 'Plus Jakarta Sans';
+  fontSize: 'sm' | 'md' | 'lg';
+  textColor: string;
+  envelopeColor: string;
+  sealColor: string;
+  ornament: OrnamentType;
+  animationEffect: AnimationEffect;
+  signature: string;
+  musicVolume?: number;
+}
+
+export interface Profile {
+  id: string;
+  email?: string;
+  display_name: string;
+  avatar_url: string | null;
+  preferred_language: Language;
+  role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LetterTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  thumbnail_path: string | null;
+  design_config: LetterDesignConfig;
+  is_premium: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface MusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  storage_path: string;
+  duration_seconds: number;
+  is_premium: boolean;
+  is_active: boolean;
+  created_at: string;
+  signedUrl?: string | null;
+}
+
+export interface Letter {
+  id: string;
+  user_id: string;
+  template_id: string | null;
+  music_track_id: string | null;
+  title: string;
+  recipient_name: string;
+  content: string;
+  status: LetterStatus;
+  design_config: LetterDesignConfig;
+  share_token_hash: string | null;
+  has_password?: boolean;
+  password_hash?: string | null;
+  scheduled_at: string | null;
+  published_at: string | null;
+  expires_at: string | null;
+  max_views: number | null;
+  view_count: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  /** Only cached locally for newly published share links during current session/demo */
+  last_share_token?: string | null;
+}
+
+export interface LetterMedia {
+  id: string;
+  letter_id: string;
+  media_type: MediaType;
+  storage_path: string;
+  original_filename: string;
+  mime_type: string;
+  file_size: number;
+  duration_seconds: number | null;
+  sort_order: number;
+  created_at: string;
+  signedUrl?: string | null;
+}
+
+export interface LetterRecipient {
+  id: string;
+  letter_id: string;
+  recipient_name: string;
+  recipient_email: string | null;
+  created_at: string;
+}
+
+export interface LetterEvent {
+  id: string;
+  letter_id: string;
+  event_type: LetterEventType;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  code: 'free' | 'premium' | string;
+  price: number;
+  currency: string;
+  feature_limits: {
+    max_letters: number;
+    max_photos_per_letter: number;
+    max_voice_seconds: number;
+    custom_music_upload: boolean;
+    premium_templates: boolean;
+    scheduled_send: boolean;
+    password_protection: boolean;
+  };
+  is_active: boolean;
+}
+
+export interface Subscription {
+  id: string;
+  user_id: string;
+  plan_id: string;
+  status: 'active' | 'canceled' | 'expired' | 'past_due' | 'trialing';
+  starts_at: string;
+  ends_at: string | null;
+  created_at: string;
+  plan?: SubscriptionPlan;
+}
+
+export interface Payment {
+  id: string;
+  user_id: string;
+  subscription_id: string | null;
+  provider: string;
+  provider_reference: string | null;
+  amount: number;
+  currency: string;
+  status: 'pending' | 'paid' | 'failed' | 'refunded' | 'expired';
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface PublicLetterResponse {
+  requiresPassword: boolean;
+  letterMeta?: {
+    id: string;
+    title: string;
+    recipient_name: string;
+    envelopeColor: string;
+    sealColor: string;
+  };
+  letter?: {
+    id: string;
+    title: string;
+    recipient_name: string;
+    content: string;
+    design_config: LetterDesignConfig;
+    published_at: string | null;
+    view_count: number;
+    max_views: number | null;
+  };
+  media?: LetterMedia[];
+  musicTrack?: MusicTrack | null;
+}
