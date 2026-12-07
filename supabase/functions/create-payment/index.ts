@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders, jsonResponse } from '../_shared/crypto.ts';
+import { fetchMidtransOrderStatus, syncPaymentAndSubscription } from '../_shared/midtrans.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -32,14 +33,53 @@ Deno.serve(async (req) => {
 
     const isProduction = Deno.env.get('MIDTRANS_IS_PRODUCTION') === 'true';
     const clientKey = Deno.env.get('MIDTRANS_CLIENT_KEY')?.trim() ?? null;
+    const body = await req.json().catch(() => ({}));
+    const adminClient = createClient(supabaseUrl, serviceKey);
+
+    // Action: Verify an existing pending order directly against Midtrans Status API
+    if (body?.action === 'verify' && typeof body.orderId === 'string') {
+      const { data: paymentRow, error: payErr } = await adminClient
+        .from('payments')
+        .select('id, user_id, subscription_id, amount, status')
+        .eq('provider', 'midtrans')
+        .eq('provider_reference', body.orderId)
+        .single();
+
+      if (payErr || !paymentRow) {
+        return jsonResponse({ error: 'Transaksi tidak ditemukan' }, 404);
+      }
+      if (paymentRow.user_id !== user.id) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+
+      const mt = await fetchMidtransOrderStatus(body.orderId, serverKey, isProduction);
+      if (!mt.ok || !mt.data?.transaction_status) {
+        return jsonResponse({
+          status: paymentRow.status,
+          midtransStatus: mt.data?.status_message || 'Belum ada pembayaran di Midtrans',
+        });
+      }
+
+      const synced = await syncPaymentAndSubscription(
+        adminClient,
+        paymentRow,
+        String(mt.data.transaction_status),
+        mt.data.fraud_status,
+        mt.data.gross_amount
+      );
+      return jsonResponse({
+        ok: true,
+        status: synced.status,
+        subscriptionId: synced.subscriptionId,
+      });
+    }
+
+    // Default Action: Create new Snap checkout transaction
     const snapEndpoint = isProduction
       ? 'https://app.midtrans.com/snap/v1/transactions'
       : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
-
-    const body = await req.json().catch(() => ({}));
     const planCode = typeof body.planCode === 'string' ? body.planCode : 'premium';
 
-    const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: plan, error: planErr } = await adminClient
       .from('subscription_plans')
       .select('*')
@@ -109,10 +149,7 @@ Deno.serve(async (req) => {
 
     const snapJson = await snapRes.json();
     if (!snapRes.ok || !snapJson?.token) {
-      await adminClient
-        .from('payments')
-        .update({ status: 'failed' })
-        .eq('id', paymentRow.id);
+      await adminClient.from('payments').update({ status: 'failed' }).eq('id', paymentRow.id);
 
       return jsonResponse(
         { error: snapJson?.error_messages?.join(', ') || 'Gagal membuat transaksi Midtrans' },

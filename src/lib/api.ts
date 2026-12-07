@@ -494,6 +494,26 @@ export const api = {
     };
   },
 
+  async verifyMidtransPayment(orderId: string): Promise<{
+    status: string;
+    subscriptionId?: string | null;
+    midtransStatus?: string;
+  }> {
+    if (!supabase) return { status: 'paid' };
+    const { data, error } = await supabase.functions.invoke('create-payment', {
+      body: { action: 'verify', orderId },
+    });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const body = await ctx.json().catch(() => null);
+        if (body?.error) throw new Error(body.error);
+      }
+      throw new Error(error.message);
+    }
+    return data as { status: string; subscriptionId?: string | null; midtransStatus?: string };
+  },
+
   async listUserPayments(userId: string): Promise<Payment[]> {
     if (!supabase) return demoStore.listUserPayments(userId);
     const { data, error } = await supabase
