@@ -20,6 +20,7 @@ import { formatDuration } from '@/lib/utils';
 import { LetterDesignConfig, LetterMedia, MusicTrack } from '@/types';
 import {
   CornerOrnaments,
+  LuxuryWatermark,
   PaperGrainOverlay,
   PolaroidPhoto,
   PostageStamp,
@@ -198,11 +199,12 @@ export function InteractiveEnvelope({
   };
 
   const isMidnight = designConfig.paperStyle === 'paper-midnight';
+  const isLuxury = Boolean(designConfig.isPlusEdition);
   const envelopeTextColor = isLightHex(designConfig.envelopeColor) ? '#261B1E' : '#FAF6F0';
 
   return (
     <div className="relative flex min-h-[75vh] flex-col items-center justify-center px-4 py-10">
-      {stage === 'open' && !skipAnimation && !prefersReducedMotion && (
+      {stage === 'open' && isLuxury && !skipAnimation && !prefersReducedMotion && (
         <FloatingParticles effect={designConfig.animationEffect} />
       )}
 
@@ -225,12 +227,14 @@ export function InteractiveEnvelope({
             className="w-full max-w-md text-center"
           >
             <div
-              className="relative mx-auto overflow-hidden rounded-3xl border border-black/10 p-8 shadow-2xl"
+              className={`relative mx-auto overflow-hidden rounded-3xl border p-8 shadow-2xl ${
+                isLuxury ? 'border-[#C59B48]/55 ring-1 ring-[#C59B48]/30' : 'border-black/10'
+              }`}
               style={{ backgroundColor: designConfig.envelopeColor }}
             >
-              <PaperGrainOverlay />
+              {isLuxury && <PaperGrainOverlay />}
 
-              {/* Animated Envelope Flap with Patterned Inner Liner */}
+              {/* Animated Envelope Flap (Patterned Inner Liner for Plus, Clean for Free) */}
               <motion.div
                 initial={false}
                 animate={
@@ -240,24 +244,34 @@ export function InteractiveEnvelope({
                 }
                 transition={{ duration: 0.7 }}
                 className="pointer-events-none relative mx-auto mb-6 h-16 w-full rounded-b-full border-b border-black/10 bg-black/10"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1px)',
-                  backgroundSize: '12px 12px',
-                }}
+                style={
+                  isLuxury
+                    ? {
+                        backgroundImage:
+                          'radial-gradient(rgba(197,155,72,0.38) 1.2px, transparent 1.2px)',
+                        backgroundSize: '12px 12px',
+                      }
+                    : undefined
+                }
               />
 
-              {/* Horizontal Satin Ribbon Band */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-0 right-0 top-[116px] h-5 bg-white/15 shadow-2xs backdrop-blur-[1px]"
-              />
+              {/* Horizontal Satin Ribbon Band (Plus only) */}
+              {isLuxury && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-0 right-0 top-[116px] h-5 bg-gradient-to-r from-[#C59B48]/25 via-white/30 to-[#C59B48]/25 shadow-2xs backdrop-blur-[1px]"
+                />
+              )}
 
               {/* Wax Seal Trigger */}
               <button
                 type="button"
                 onClick={() => handleOpenEnvelope(false)}
-                className="group relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-white/25 shadow-xl transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-white/40"
+                className={`group relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-white/40 ${
+                  isLuxury
+                    ? 'border-4 border-[#F2D08A]/70 ring-2 ring-[#C59B48]/60'
+                    : 'border-4 border-white/25'
+                }`}
                 style={{ backgroundColor: designConfig.sealColor }}
                 aria-label={t('recipient.tapEnvelope')}
               >
@@ -350,22 +364,42 @@ export function InteractiveEnvelope({
             {/* Letter Paper */}
             <div
               className={`relative overflow-hidden rounded-3xl border p-4 shadow-xl sm:p-6 ${designConfig.paperStyle} ${
-                isMidnight ? 'border-white/10' : 'border-[#E5D7C6]'
+                isMidnight
+                  ? 'border-white/10'
+                  : isLuxury
+                    ? 'border-[#C59B48]/50'
+                    : 'border-[#E5D7C6]'
               }`}
               style={{ color: designConfig.textColor }}
             >
-              <PaperGrainOverlay />
-              <div className="relative rounded-2xl border border-current/15 px-6 py-8 sm:px-10 sm:py-10">
-                {designConfig.showCorners !== false && (
-                  <CornerOrnaments ornament={designConfig.ornament} color={designConfig.sealColor} />
+              {isLuxury && (
+                <>
+                  <PaperGrainOverlay />
+                  <LuxuryWatermark
+                    ornament={designConfig.ornament}
+                    color={designConfig.sealColor}
+                  />
+                </>
+              )}
+              <div
+                className={`relative rounded-2xl px-6 py-8 sm:px-10 sm:py-10 ${
+                  isLuxury
+                    ? 'border-2 border-[#C59B48]/45'
+                    : 'border border-current/15'
+                }`}
+              >
+                {isLuxury && designConfig.showCorners !== false && (
+                  <CornerOrnaments ornament={designConfig.ornament} color="#C59B48" />
                 )}
 
                 <div className="mb-4 flex items-start justify-between gap-4">
                   <div className="flex-1">
-                    <OrnamentHeader ornament={designConfig.ornament} color={designConfig.sealColor} />
+                    {isLuxury && (
+                      <OrnamentHeader ornament={designConfig.ornament} color="#C59B48" />
+                    )}
                   </div>
-                  {designConfig.showStamp !== false && (
-                    <PostageStamp ornament={designConfig.ornament} sealColor={designConfig.sealColor} />
+                  {isLuxury && designConfig.showStamp !== false && (
+                    <PostageStamp ornament={designConfig.ornament} sealColor="#C59B48" />
                   )}
                 </div>
 
@@ -403,18 +437,32 @@ export function InteractiveEnvelope({
                   dangerouslySetInnerHTML={{ __html: cleanHtml }}
                 />
 
-                {/* Photos (Polaroid Washi-Tape) */}
+                {/* Photos: Polaroid Washi-Tape for Plus, Clean Cards for Free */}
                 {photos.length > 0 && (
                   <div className="mt-8 grid gap-6 sm:grid-cols-2">
                     {photos.map((photo, idx) =>
                       photo.signedUrl ? (
-                        <PolaroidPhoto
-                          key={photo.id}
-                          src={photo.signedUrl}
-                          alt={photo.original_filename || 'Kenangan'}
-                          index={idx}
-                          onError={() => setMediaError(true)}
-                        />
+                        isLuxury ? (
+                          <PolaroidPhoto
+                            key={photo.id}
+                            src={photo.signedUrl}
+                            alt={photo.original_filename || 'Kenangan'}
+                            index={idx}
+                            onError={() => setMediaError(true)}
+                          />
+                        ) : (
+                          <figure
+                            key={photo.id}
+                            className="overflow-hidden rounded-xl border border-black/10 bg-white/60 p-2 shadow-xs"
+                          >
+                            <img
+                              src={photo.signedUrl}
+                              alt={photo.original_filename || 'Letter photo'}
+                              className="h-48 w-full rounded-lg object-cover"
+                              onError={() => setMediaError(true)}
+                            />
+                          </figure>
+                        )
                       ) : null
                     )}
                   </div>

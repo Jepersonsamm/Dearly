@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { getEffectiveLimits } from '@/lib/planLimits';
+import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { sanitizeLetterHtml, stripHtml } from '@/lib/sanitize';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
@@ -41,6 +41,7 @@ import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   CornerOrnaments,
+  LuxuryWatermark,
   PaperGrainOverlay,
   PolaroidPhoto,
   PostageStamp,
@@ -73,8 +74,9 @@ export function LetterEditorPage() {
     closingLine: 'Dengan seluruh rindu dan kasih,',
     signature: 'Ardian',
     postscript: '',
-    showStamp: true,
-    showCorners: true,
+    showStamp: false,
+    showCorners: false,
+    isPlusEdition: false,
   });
   const [media, setMedia] = useState<LetterMedia[]>([]);
 
@@ -97,6 +99,7 @@ export function LetterEditorPage() {
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
 
   const limits = getEffectiveLimits(subscription);
+  const isPlus = isPlusSubscription(subscription);
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
   const isLoadedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -175,12 +178,16 @@ export function LetterEditorPage() {
             dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
             salutation: prev.salutation || 'Untuk Madeline, di setiap senja yang kita lalui,',
             closingLine: prev.closingLine || matchedTpl.design_config.signature,
+            isPlusEdition: isPlus,
+            showStamp: isPlus,
+            showCorners: isPlus,
+            animationEffect: isPlus ? matchedTpl.design_config.animationEffect : 'none',
           }));
         }
       }
       isLoadedRef.current = true;
     }
-  }, [id, profile, templates.length, limits.premium_templates]);
+  }, [id, profile, templates.length, limits.premium_templates, isPlus]);
 
   const ensureLetterCreated = async (): Promise<string> => {
     if (!profile) throw new Error('Not authenticated');
@@ -260,6 +267,10 @@ export function LetterEditorPage() {
       salutation: prev.salutation,
       closingLine: prev.closingLine || tpl.design_config.signature,
       signature: prev.signature || 'Ardian',
+      isPlusEdition: isPlus,
+      showStamp: isPlus,
+      showCorners: isPlus,
+      animationEffect: isPlus ? tpl.design_config.animationEffect : 'none',
     }));
   };
 
@@ -275,7 +286,9 @@ export function LetterEditorPage() {
       salutation: 'Untuk Madeline, di setiap senja yang kita lalui,',
       closingLine: 'Dengan seluruh rindu dan kasih,',
       signature: 'Ardian',
-      postscript: 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.',
+      postscript: isPlus
+        ? 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.'
+        : '',
     }));
   };
 
@@ -703,18 +716,26 @@ export function LetterEditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-semibold text-[#5A4A4E]">
-                      {t('editor.animationEffect')}
-                    </label>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="font-semibold text-[#5A4A4E]">
+                        {t('editor.animationEffect')}
+                      </label>
+                      {!isPlus && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#8C6821]">
+                          <Crown className="h-2.5 w-2.5" /> Plus
+                        </span>
+                      )}
+                    </div>
                     <select
-                      value={designConfig.animationEffect}
+                      disabled={!isPlus}
+                      value={isPlus ? designConfig.animationEffect : 'none'}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({
                           ...prev,
                           animationEffect: e.target.value as AnimationEffect,
                         }))
                       }
-                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-2.5 py-1.5"
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-2.5 py-1.5 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
                     >
                       <option value="petals">Floating Petals</option>
                       <option value="confetti">Gentle Confetti</option>
@@ -723,26 +744,36 @@ export function LetterEditorPage() {
                     </select>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 font-medium text-[#5A4A4E]">
+                  <label
+                    className={`inline-flex items-center gap-2 font-medium ${
+                      isPlus ? 'text-[#5A4A4E]' : 'text-[#9E8D90]'
+                    }`}
+                  >
                     <input
                       type="checkbox"
-                      checked={designConfig.showStamp !== false}
+                      disabled={!isPlus}
+                      checked={isPlus && designConfig.showStamp !== false}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, showStamp: e.target.checked }))
                       }
                     />
-                    Tampilkan Perangko &amp; Cap Pos
+                    Perangko &amp; Cap Pos {!isPlus && '(Plus)'}
                   </label>
 
-                  <label className="inline-flex items-center gap-2 font-medium text-[#5A4A4E]">
+                  <label
+                    className={`inline-flex items-center gap-2 font-medium ${
+                      isPlus ? 'text-[#5A4A4E]' : 'text-[#9E8D90]'
+                    }`}
+                  >
                     <input
                       type="checkbox"
-                      checked={designConfig.showCorners !== false}
+                      disabled={!isPlus}
+                      checked={isPlus && designConfig.showCorners !== false}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, showCorners: e.target.checked }))
                       }
                     />
-                    Ornamen Sudut Kertas
+                    Ornamen Sudut Foil {!isPlus && '(Plus)'}
                   </label>
                 </div>
               )}
@@ -888,17 +919,33 @@ export function LetterEditorPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-semibold text-[#261B1E]">
-                      Catatan Tambahan (P.S. — Opsional)
-                    </label>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="font-semibold text-[#261B1E]">
+                        Catatan Tambahan (P.S.)
+                      </label>
+                      {!isPlus && (
+                        <Link
+                          to="/pricing"
+                          className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821] hover:underline"
+                        >
+                          <Crown className="h-2.5 w-2.5" />
+                          Dearly Plus
+                        </Link>
+                      )}
+                    </div>
                     <input
                       type="text"
-                      value={designConfig.postscript ?? ''}
+                      disabled={!isPlus}
+                      value={isPlus ? (designConfig.postscript ?? '') : ''}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, postscript: e.target.value }))
                       }
-                      placeholder="P.S. Jangan lupa putar melodi pengiringnya ya."
-                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                      placeholder={
+                        isPlus
+                          ? 'P.S. Jangan lupa putar melodi pengiringnya ya.'
+                          : 'Tersedia di paket Dearly Plus'
+                      }
+                      className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
                     />
                   </div>
                 </div>
@@ -1220,22 +1267,42 @@ export function LetterEditorPage() {
           <div className="lg:sticky lg:top-20 lg:col-span-7">
             <div
               className="rounded-3xl border border-black/5 p-5 shadow-sm transition-colors duration-300 sm:p-8 md:p-10"
-              style={{ backgroundColor: designConfig.envelopeColor }}
+              style={{
+                backgroundColor: designConfig.envelopeColor,
+                backgroundImage:
+                  isPlus || designConfig.isPlusEdition
+                    ? 'repeating-linear-gradient(135deg, rgba(197,155,72,0.09) 0px, rgba(197,155,72,0.09) 2px, transparent 2px, transparent 16px)'
+                    : undefined,
+              }}
             >
               <article
-                className="relative mx-auto overflow-hidden rounded-xl p-4 shadow-xl sm:p-5"
+                className={`relative mx-auto overflow-hidden rounded-xl p-4 shadow-xl sm:p-5 ${
+                  isPlus || designConfig.isPlusEdition ? 'ring-1 ring-[#C59B48]/50' : ''
+                }`}
                 style={{ backgroundColor: previewPaperBg, color: '#261B1E' }}
               >
-                <PaperGrainOverlay />
-                <div className="relative rounded-lg border border-[#EAE0D2] px-7 py-8 sm:px-11 sm:py-10">
-                  {designConfig.showCorners !== false && (
-                    <CornerOrnaments
+                {(isPlus || designConfig.isPlusEdition) && (
+                  <>
+                    <PaperGrainOverlay />
+                    <LuxuryWatermark
                       ornament={designConfig.ornament}
                       color={designConfig.sealColor}
                     />
-                  )}
+                  </>
+                )}
+                <div
+                  className={`relative rounded-lg px-7 py-8 sm:px-11 sm:py-10 ${
+                    isPlus || designConfig.isPlusEdition
+                      ? 'border-2 border-[#C59B48]/45'
+                      : 'border border-[#EAE0D2]'
+                  }`}
+                >
+                  {(isPlus || designConfig.isPlusEdition) &&
+                    designConfig.showCorners !== false && (
+                      <CornerOrnaments ornament={designConfig.ornament} color="#C59B48" />
+                    )}
 
-                  {/* Top Header, Postage Stamp & Wax Seal */}
+                  {/* Top Header, Postage Stamp (Plus) & Wax Seal */}
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A2840]">
@@ -1248,14 +1315,19 @@ export function LetterEditorPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      {designConfig.showStamp !== false && (
-                        <PostageStamp
-                          ornament={designConfig.ornament}
-                          sealColor={designConfig.sealColor}
-                        />
-                      )}
+                      {(isPlus || designConfig.isPlusEdition) &&
+                        designConfig.showStamp !== false && (
+                          <PostageStamp
+                            ornament={designConfig.ornament}
+                            sealColor="#C59B48"
+                          />
+                        )}
                       <div
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition-colors"
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition-colors ${
+                          isPlus || designConfig.isPlusEdition
+                            ? 'ring-2 ring-[#C59B48]/70 ring-offset-2'
+                            : ''
+                        }`}
                         style={{ backgroundColor: designConfig.sealColor }}
                       >
                         <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
@@ -1289,17 +1361,26 @@ export function LetterEditorPage() {
                     </p>
                   )}
 
-                  {/* Attached Media Preview Badges (Polaroid Washi-Tape) */}
+                  {/* Attached Media Preview: Polaroid Washi-Tape for Plus, Clean Grid for Free */}
                   {photos.length > 0 && (
                     <div className="mt-7 grid gap-5 sm:grid-cols-2">
                       {photos.map((photo, idx) =>
                         photo.signedUrl ? (
-                          <PolaroidPhoto
-                            key={photo.id}
-                            src={photo.signedUrl}
-                            alt={photo.original_filename || 'Kenangan'}
-                            index={idx}
-                          />
+                          isPlus || designConfig.isPlusEdition ? (
+                            <PolaroidPhoto
+                              key={photo.id}
+                              src={photo.signedUrl}
+                              alt={photo.original_filename || 'Kenangan'}
+                              index={idx}
+                            />
+                          ) : (
+                            <img
+                              key={photo.id}
+                              src={photo.signedUrl}
+                              alt={photo.original_filename}
+                              className="h-36 w-full rounded-lg border border-[#EAE0D2] object-cover shadow-xs"
+                            />
+                          )
                         ) : null
                       )}
                     </div>

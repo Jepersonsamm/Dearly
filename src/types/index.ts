@@ -46,6 +46,7 @@ export interface LetterDesignConfig {
   postscript?: string;
   showStamp?: boolean;
   showCorners?: boolean;
+  isPlusEdition?: boolean;
   musicVolume?: number;
 }
 

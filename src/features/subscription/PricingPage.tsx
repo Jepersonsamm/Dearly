@@ -82,7 +82,9 @@ export function PricingPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 text-[#5B7065]" />
-                  Maksimal {limits.max_photos_per_letter} foto per surat
+                  {isPremium
+                    ? `Hingga ${limits.max_photos_per_letter} foto bingkai Polaroid + Washi Tape`
+                    : `Maksimal ${limits.max_photos_per_letter} foto standar per surat`}
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 text-[#5B7065]" />
@@ -90,11 +92,19 @@ export function PricingPage() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 text-[#5B7065]" />
-                  {limits.premium_templates ? 'Semua template Free & Plus' : 'Template Free'}
+                  {limits.premium_templates
+                    ? 'Semua template Plus (Ornamen Gold Foil, Perangko Cap Pos, Watermark & Catatan P.S.)'
+                    : 'Template klasik minimalis (tanpa ornamen foil & perangko)'}
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 text-[#5B7065]" />
-                  {limits.scheduled_send ? 'Pengiriman terjadwal' : 'Publikasi langsung'}
+                  {isPremium
+                    ? 'Amplop pita satin, inner liner bermotif & efek kelopak/confetti'
+                    : 'Amplop pembuka standar'}
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="h-4 w-4 text-[#5B7065]" />
+                  {limits.scheduled_send ? 'Musik Premium & pengiriman terjadwal' : 'Musik dasar & publikasi langsung'}
                 </li>
               </ul>
 
