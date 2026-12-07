@@ -54,9 +54,15 @@ Deno.serve(async (req) => {
 
       const mt = await fetchMidtransOrderStatus(body.orderId, serverKey, isProduction);
       if (!mt.ok || !mt.data?.transaction_status) {
+        const reason =
+          mt.data?.status_message ||
+          mt.data?.message ||
+          (mt.status === 401 || mt.status === 403
+            ? `Izin Core API pada Server Key Midtrans ditolak (HTTP ${mt.status}). Aktifkan Core API: Read di Midtrans Access Keys.`
+            : `Belum ada pembayaran di Midtrans (HTTP ${mt.status})`);
         return jsonResponse({
           status: paymentRow.status,
-          midtransStatus: mt.data?.status_message || 'Belum ada pembayaran di Midtrans',
+          midtransStatus: reason,
         });
       }
 
