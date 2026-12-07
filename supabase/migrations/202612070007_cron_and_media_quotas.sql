@@ -46,7 +46,7 @@ grant execute on function public.process_due_letters() to service_role;
 
 do $$
 begin
-  create extension if not exists pg_cron with schema extensions;
+  create extension if not exists pg_cron;
   perform cron.unschedule(jobid)
   from cron.job
   where jobname = 'process-due-letters';
