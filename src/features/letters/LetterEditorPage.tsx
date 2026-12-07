@@ -100,6 +100,8 @@ export function LetterEditorPage() {
 
   const limits = getEffectiveLimits(subscription);
   const isPlus = isPlusSubscription(subscription);
+  const [legacyPlusLocked, setLegacyPlusLocked] = useState(false);
+  const legacyPlusConfigRef = useRef<Partial<LetterDesignConfig> | null>(null);
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
   const isLoadedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -151,7 +153,26 @@ export function LetterEditorPage() {
           setContent(ltr.content);
           setTemplateId(ltr.template_id);
           setMusicTrackId(ltr.music_track_id);
-          setDesignConfig({ ...DEFAULT_DESIGN_CONFIG, ...ltr.design_config });
+          const mergedDesign = { ...DEFAULT_DESIGN_CONFIG, ...ltr.design_config };
+          const hasLegacyPlus = Boolean(
+            ltr.design_config?.isPlusEdition ||
+              ltr.design_config?.postscript?.trim() ||
+              (ltr.design_config?.animationEffect && ltr.design_config.animationEffect !== 'none')
+          );
+          if (hasLegacyPlus) {
+            legacyPlusConfigRef.current = {
+              isPlusEdition: ltr.design_config?.isPlusEdition,
+              showStamp: ltr.design_config?.showStamp,
+              showCorners: ltr.design_config?.showCorners,
+              animationEffect: ltr.design_config?.animationEffect,
+              postscript: ltr.design_config?.postscript,
+            };
+            setLegacyPlusLocked(!isPlus);
+          } else {
+            legacyPlusConfigRef.current = null;
+            setLegacyPlusLocked(false);
+          }
+          setDesignConfig(mergedDesign);
           setMedia(med);
           if (ltr.last_share_token) {
             setShareUrl(`${window.location.origin}/letter/${ltr.last_share_token}`);
@@ -207,6 +228,16 @@ export function LetterEditorPage() {
     return created.id;
   };
 
+  const getPersistableDesignConfig = (): LetterDesignConfig => {
+    if (!isPlus && legacyPlusConfigRef.current) {
+      return {
+        ...designConfig,
+        ...legacyPlusConfigRef.current,
+      };
+    }
+    return designConfig;
+  };
+
   const handleSave = async (silent = false) => {
     if (!profile) return;
     if (!silent) {
@@ -214,6 +245,7 @@ export function LetterEditorPage() {
       setEditorError(null);
     }
     try {
+      const configToSave = getPersistableDesignConfig();
       if (!letterId) {
         await ensureLetterCreated();
       } else {
@@ -223,7 +255,7 @@ export function LetterEditorPage() {
           content,
           template_id: templateId,
           music_track_id: musicTrackId,
-          design_config: designConfig,
+          design_config: configToSave,
         });
         setLetterRecord(updated);
       }
@@ -267,10 +299,13 @@ export function LetterEditorPage() {
       salutation: prev.salutation,
       closingLine: prev.closingLine || tpl.design_config.signature,
       signature: prev.signature || 'Ardian',
-      isPlusEdition: isPlus,
-      showStamp: isPlus,
-      showCorners: isPlus,
-      animationEffect: isPlus ? tpl.design_config.animationEffect : 'none',
+      isPlusEdition: isPlus ? true : (legacyPlusConfigRef.current?.isPlusEdition ?? false),
+      showStamp: isPlus ? true : (legacyPlusConfigRef.current?.showStamp ?? false),
+      showCorners: isPlus ? true : (legacyPlusConfigRef.current?.showCorners ?? false),
+      animationEffect: isPlus
+        ? tpl.design_config.animationEffect
+        : (legacyPlusConfigRef.current?.animationEffect ?? 'none'),
+      postscript: isPlus ? prev.postscript : (legacyPlusConfigRef.current?.postscript ?? prev.postscript),
     }));
   };
 
@@ -288,7 +323,7 @@ export function LetterEditorPage() {
       signature: 'Ardian',
       postscript: isPlus
         ? 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.'
-        : '',
+        : (legacyPlusConfigRef.current?.postscript ?? ''),
     }));
   };
 
@@ -311,25 +346,34 @@ export function LetterEditorPage() {
       return;
     }
 
-    const activeId = await ensureLetterCreated();
-    const uploaded = await api.uploadLetterMedia(profile.id, activeId, 'image', file, file.name);
-    setMedia((prev) => [...prev, uploaded]);
-    e.target.value = '';
+    try {
+      const activeId = await ensureLetterCreated();
+      const uploaded = await api.uploadLetterMedia(profile.id, activeId, 'image', file, file.name);
+      setMedia((prev) => [...prev, uploaded]);
+    } catch (err) {
+      setMediaError((err as Error).message);
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleVoiceUpload = async (blob: Blob, filename: string, duration: number) => {
     if (!profile) return;
     setMediaError(null);
-    const activeId = await ensureLetterCreated();
-    const uploaded = await api.uploadLetterMedia(
-      profile.id,
-      activeId,
-      'voice',
-      blob,
-      filename,
-      duration
-    );
-    setMedia((prev) => [...prev, uploaded]);
+    try {
+      const activeId = await ensureLetterCreated();
+      const uploaded = await api.uploadLetterMedia(
+        profile.id,
+        activeId,
+        'voice',
+        blob,
+        filename,
+        duration
+      );
+      setMedia((prev) => [...prev, uploaded]);
+    } catch (err) {
+      setMediaError((err as Error).message);
+    }
   };
 
   const handleDeleteMedia = async (item: LetterMedia) => {
@@ -348,7 +392,7 @@ export function LetterEditorPage() {
         content,
         template_id: templateId,
         music_track_id: musicTrackId,
-        design_config: designConfig,
+        design_config: getPersistableDesignConfig(),
       });
 
       const res = await api.publishLetter(profile.id, {
@@ -728,7 +772,7 @@ export function LetterEditorPage() {
                     </div>
                     <select
                       disabled={!isPlus}
-                      value={isPlus ? designConfig.animationEffect : 'none'}
+                      value={isPlus || legacyPlusLocked ? designConfig.animationEffect : 'none'}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({
                           ...prev,
@@ -752,7 +796,7 @@ export function LetterEditorPage() {
                     <input
                       type="checkbox"
                       disabled={!isPlus}
-                      checked={isPlus && designConfig.showStamp !== false}
+                      checked={(isPlus || legacyPlusLocked) && designConfig.showStamp !== false}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, showStamp: e.target.checked }))
                       }
@@ -768,13 +812,22 @@ export function LetterEditorPage() {
                     <input
                       type="checkbox"
                       disabled={!isPlus}
-                      checked={isPlus && designConfig.showCorners !== false}
+                      checked={(isPlus || legacyPlusLocked) && designConfig.showCorners !== false}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, showCorners: e.target.checked }))
                       }
                     />
                     Ornamen Sudut Foil {!isPlus && '(Plus)'}
                   </label>
+                  {legacyPlusLocked && (
+                    <p className="sm:col-span-2 rounded-lg bg-[#FAF6F0] px-2.5 py-1.5 text-[11px] text-[#8C6821]">
+                      Dekorasi Dearly Plus dari surat ini tetap dipertahankan (read-only). Perpanjang{' '}
+                      <Link to="/pricing" className="font-semibold underline">
+                        Dearly Plus
+                      </Link>{' '}
+                      jika ingin mengubahnya.
+                    </p>
+                  )}
                 </div>
               )}
             </section>
@@ -936,14 +989,16 @@ export function LetterEditorPage() {
                     <input
                       type="text"
                       disabled={!isPlus}
-                      value={isPlus ? (designConfig.postscript ?? '') : ''}
+                      value={isPlus || legacyPlusLocked ? (designConfig.postscript ?? '') : ''}
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, postscript: e.target.value }))
                       }
                       placeholder={
                         isPlus
                           ? 'P.S. Jangan lupa putar melodi pengiringnya ya.'
-                          : 'Tersedia di paket Dearly Plus'
+                          : legacyPlusLocked
+                            ? 'Catatan P.S. bawaan dipertahankan (read-only)'
+                            : 'Tersedia di paket Dearly Plus'
                       }
                       className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
                     />

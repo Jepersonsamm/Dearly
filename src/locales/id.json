@@ -55,7 +55,18 @@
     "hasAccount": "Sudah punya akun?",
     "demoHint": "Mode Demo Lokal Aktif — gunakan akun demo siap pakai atau daftar akun baru:",
     "demoUserBtn": "Masuk sebagai Demo User",
-    "demoAdminBtn": "Masuk sebagai Demo Admin"
+    "demoAdminBtn": "Masuk sebagai Demo Admin",
+    "resetPasswordTitle": "Buat Password Baru",
+    "resetPasswordSubtitle": "Masukkan password baru untuk akun Dearly Anda.",
+    "newPassword": "Password Baru",
+    "confirmNewPassword": "Konfirmasi Password Baru",
+    "saveNewPassword": "Simpan Password Baru",
+    "passwordMinLength": "Password minimal 6 karakter.",
+    "passwordMismatch": "Konfirmasi password tidak cocok.",
+    "passwordUpdated": "Password berhasil diperbarui! Mengalihkan...",
+    "verifyingResetLink": "Memverifikasi tautan reset password...",
+    "invalidResetLink": "Tautan reset password tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru di halaman masuk.",
+    "backToLogin": "Kembali ke Halaman Masuk"
   },
   "dashboard": {
     "title": "Dashboard",

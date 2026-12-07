@@ -1,21 +1,61 @@
-import { useEffect } from 'react';
+import { ComponentType, Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { Navbar } from '@/components/layout/Navbar';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
-import { LandingPage } from '@/features/landing/LandingPage';
-import { LoginPage } from '@/features/auth/LoginPage';
-import { RegisterPage } from '@/features/auth/RegisterPage';
-import { SettingsPage } from '@/features/auth/SettingsPage';
-import { DashboardPage } from '@/features/dashboard/DashboardPage';
-import { LettersListPage } from '@/features/letters/LettersListPage';
-import { LetterEditorPage } from '@/features/letters/LetterEditorPage';
-import { PublicLetterPage } from '@/features/letters/PublicLetterPage';
-import { TemplatesPage } from '@/features/templates/TemplatesPage';
-import { TemplatePreviewPage } from '@/features/templates/TemplatePreviewPage';
-import { PricingPage } from '@/features/subscription/PricingPage';
-import { AdminDashboardPage } from '@/features/admin/AdminDashboardPage';
+
+function lazyPage<T extends Record<string, unknown>>(
+  loader: () => Promise<T>,
+  exportName: keyof T
+) {
+  return lazy(() =>
+    loader().then((mod) => ({
+      default: mod[exportName] as ComponentType,
+    }))
+  );
+}
+
+const LandingPage = lazyPage(() => import('@/features/landing/LandingPage'), 'LandingPage');
+const LoginPage = lazyPage(() => import('@/features/auth/LoginPage'), 'LoginPage');
+const RegisterPage = lazyPage(() => import('@/features/auth/RegisterPage'), 'RegisterPage');
+const ResetPasswordPage = lazyPage(
+  () => import('@/features/auth/ResetPasswordPage'),
+  'ResetPasswordPage'
+);
+const SettingsPage = lazyPage(() => import('@/features/auth/SettingsPage'), 'SettingsPage');
+const DashboardPage = lazyPage(
+  () => import('@/features/dashboard/DashboardPage'),
+  'DashboardPage'
+);
+const LettersListPage = lazyPage(
+  () => import('@/features/letters/LettersListPage'),
+  'LettersListPage'
+);
+const LetterEditorPage = lazyPage(
+  () => import('@/features/letters/LetterEditorPage'),
+  'LetterEditorPage'
+);
+const PublicLetterPage = lazyPage(
+  () => import('@/features/letters/PublicLetterPage'),
+  'PublicLetterPage'
+);
+const TemplatesPage = lazyPage(
+  () => import('@/features/templates/TemplatesPage'),
+  'TemplatesPage'
+);
+const TemplatePreviewPage = lazyPage(
+  () => import('@/features/templates/TemplatePreviewPage'),
+  'TemplatePreviewPage'
+);
+const PricingPage = lazyPage(
+  () => import('@/features/subscription/PricingPage'),
+  'PricingPage'
+);
+const AdminDashboardPage = lazyPage(
+  () => import('@/features/admin/AdminDashboardPage'),
+  'AdminDashboardPage'
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,6 +65,14 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center text-sm text-[#6E5D60]">
+      Memuat...
+    </div>
+  );
+}
 
 function AppShell() {
   const init = useAuthStore((s) => s.init);
@@ -37,66 +85,69 @@ function AppShell() {
     <div className="min-h-screen bg-[#FAF6F0] text-[#2C1E21]">
       <Navbar />
       <main>
-        <Routes>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/templates" element={<TemplatesPage />} />
-          <Route path="/templates/:id/preview" element={<TemplatePreviewPage />} />
-          <Route path="/pricing" element={<PricingPage />} />
-          <Route path="/letter/:token" element={<PublicLetterPage />} />
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/templates/:id/preview" element={<TemplatePreviewPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/letter/:token" element={<PublicLetterPage />} />
 
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <DashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/letters"
-            element={
-              <ProtectedRoute>
-                <LettersListPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/letters/create"
-            element={
-              <ProtectedRoute>
-                <LetterEditorPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/letters/:id/edit"
-            element={
-              <ProtectedRoute>
-                <LetterEditorPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <ProtectedRoute>
-                <SettingsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute requireAdmin>
-                <AdminDashboardPage />
-              </ProtectedRoute>
-            }
-          />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/letters"
+              element={
+                <ProtectedRoute>
+                  <LettersListPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/letters/create"
+              element={
+                <ProtectedRoute>
+                  <LetterEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/letters/:id/edit"
+              element={
+                <ProtectedRoute>
+                  <LetterEditorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <AdminDashboardPage />
+                </ProtectedRoute>
+              }
+            />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   );

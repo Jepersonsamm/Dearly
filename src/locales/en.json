@@ -55,7 +55,18 @@
     "hasAccount": "Already have an account?",
     "demoHint": "Local Demo Mode Active — sign in with a ready-made demo account or register a new one:",
     "demoUserBtn": "Sign in as Demo User",
-    "demoAdminBtn": "Sign in as Demo Admin"
+    "demoAdminBtn": "Sign in as Demo Admin",
+    "resetPasswordTitle": "Set a New Password",
+    "resetPasswordSubtitle": "Enter a new password for your Dearly account.",
+    "newPassword": "New Password",
+    "confirmNewPassword": "Confirm New Password",
+    "saveNewPassword": "Save New Password",
+    "passwordMinLength": "Password must be at least 6 characters.",
+    "passwordMismatch": "Passwords do not match.",
+    "passwordUpdated": "Password updated successfully! Redirecting...",
+    "verifyingResetLink": "Verifying password reset link...",
+    "invalidResetLink": "This password reset link is invalid or has expired. Please request a new one on the sign-in page.",
+    "backToLogin": "Back to Sign In"
   },
   "dashboard": {
     "title": "Dashboard",

@@ -13,6 +13,8 @@ export function SettingsPage() {
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [language, setLanguage] = useState<'id' | 'en'>(profile?.preferred_language ?? 'id');
   const [saved, setSaved] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (!profile) return null;
 
@@ -30,9 +32,17 @@ export function SettingsPage() {
 
   const handleDeleteAccount = async () => {
     if (!window.confirm(t('settings.deleteConfirm'))) return;
-    await api.deleteAccount(profile.id);
-    await signOut();
-    navigate('/');
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteAccount(profile.id);
+      await signOut();
+      navigate('/');
+    } catch (err) {
+      setDeleteError((err as Error).message);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -105,13 +115,19 @@ export function SettingsPage() {
         <h2 className="font-serif text-lg font-semibold text-rose-900">
           {t('settings.dangerZone')}
         </h2>
+        {deleteError && (
+          <div className="mt-3 rounded-xl bg-rose-100 p-3 text-xs text-rose-800">
+            {deleteError}
+          </div>
+        )}
         <button
           type="button"
+          disabled={deleting}
           onClick={handleDeleteAccount}
-          className="mt-4 inline-flex items-center gap-2 rounded-full border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+          className="mt-4 inline-flex items-center gap-2 rounded-full border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
         >
           <Trash2 className="h-4 w-4" />
-          {t('settings.deleteAccount')}
+          {deleting ? t('editor.saving') : t('settings.deleteAccount')}
         </button>
       </div>
     </div>

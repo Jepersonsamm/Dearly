@@ -76,8 +76,14 @@ export const api = {
   async requestPasswordReset(email: string): Promise<void> {
     if (!supabase) return;
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/login`,
+      redirectTo: `${window.location.origin}/reset-password`,
     });
+    if (error) throw new Error(error.message);
+  },
+
+  async updatePassword(newPassword: string): Promise<void> {
+    if (!supabase) return;
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) throw new Error(error.message);
   },
 
@@ -103,7 +109,20 @@ export const api = {
 
   async deleteAccount(userId: string): Promise<void> {
     if (!supabase) return demoStore.deleteAccount(userId);
-    await supabase.from('letters').delete().eq('user_id', userId);
+    const { data, error } = await supabase.functions.invoke('delete-account', {
+      body: {},
+    });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const body = await ctx.json().catch(() => null);
+        if (body?.error) throw new Error(body.error);
+      }
+      throw new Error(error.message);
+    }
+    if ((data as { error?: string })?.error) {
+      throw new Error((data as { error: string }).error);
+    }
     await supabase.auth.signOut();
   },
 
@@ -283,7 +302,10 @@ export const api = {
       })
       .select('*')
       .single();
-    if (error) throw new Error(error.message);
+    if (error) {
+      await supabase.storage.from(bucket).remove([path]);
+      throw new Error(error.message);
+    }
     const { data: signed } = await supabase.storage.from(bucket).createSignedUrl(path, 3600);
     return { ...(data as LetterMedia), signedUrl: signed?.signedUrl ?? null };
   },
