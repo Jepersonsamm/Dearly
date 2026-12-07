@@ -30,6 +30,16 @@ interface InteractiveEnvelopeProps {
   onAudioPlayed?: () => void;
 }
 
+function isLightHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62;
+}
+
 const FONT_CLASS_MAP: Record<LetterDesignConfig['fontFamily'], string> = {
   'Playfair Display': "font-['Playfair_Display']",
   'Cormorant Garamond': "font-['Cormorant_Garamond']",
@@ -182,6 +192,7 @@ export function InteractiveEnvelope({
   };
 
   const isMidnight = designConfig.paperStyle === 'paper-midnight';
+  const envelopeTextColor = isLightHex(designConfig.envelopeColor) ? '#261B1E' : '#FAF6F0';
 
   return (
     <div className="relative flex min-h-[75vh] flex-col items-center justify-center px-4 py-10">
@@ -234,7 +245,7 @@ export function InteractiveEnvelope({
                 <Mail className="h-8 w-8 text-white transition-transform group-hover:scale-110" />
               </button>
 
-              <div className="mt-6 text-[#FAF6F0]">
+              <div className="mt-6" style={{ color: envelopeTextColor }}>
                 {recipientName && (
                   <p className="font-['Caveat'] text-2xl opacity-90">
                     {t('recipient.dear')} {recipientName},

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Crown, Mail } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -30,76 +30,105 @@ export function TemplatesPage() {
     navigate(`/letters/create?templateId=${templateId}`);
   };
 
+  const shortFontLabel = (font: string) => {
+    if (font === 'Cormorant Garamond') return 'Cormorant';
+    if (font === 'Plus Jakarta Sans') return 'Jakarta Sans';
+    return font;
+  };
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <div className="text-center">
-        <h1 className="font-serif text-3xl font-bold text-[#2C1E21] sm:text-4xl">
-          {t('templates.title')}
-        </h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-[#6E5D60]">{t('templates.subtitle')}</p>
-      </div>
+    <div className="min-h-[calc(100vh-65px)] bg-[#FAF7F2] px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-2xl text-center">
+          <h1 className="font-['Fraunces'] text-3xl font-semibold tracking-tight text-[#261B1E] sm:text-4xl lg:text-[42px] lg:leading-[50px]">
+            {t('templates.title')}
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#5A4A4E] sm:text-[15px]">
+            {t('templates.subtitle')}
+          </p>
+        </div>
 
-      <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {templates.map((tpl) => (
-          <div
-            key={tpl.id}
-            className="flex flex-col overflow-hidden rounded-3xl border border-[#E5D7C6] bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
-          >
-            {/* Visual envelope + paper swatch */}
-            <div
-              className="relative flex h-44 items-center justify-center p-6"
-              style={{ backgroundColor: tpl.design_config.envelopeColor }}
-            >
-              <div
-                className={`flex h-28 w-44 flex-col items-center justify-center rounded-xl border border-black/10 p-3 shadow-md ${tpl.design_config.paperStyle}`}
-                style={{
-                  fontFamily: tpl.design_config.fontFamily,
-                  color: tpl.design_config.textColor,
-                }}
+        <div className="mt-12 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+          {templates.map((tpl) => {
+            const isVintage =
+              tpl.design_config.paperStyle === 'paper-vintage' ||
+              tpl.design_config.paperStyle === 'paper-midnight';
+            const cardPaperBg = isVintage ? '#F5EAD8' : '#FFFDF9';
+
+            return (
+              <article
+                key={tpl.id}
+                className="flex flex-col overflow-hidden rounded-2xl border border-[#EAE0D2] bg-[#FFFDF9] shadow-xs transition duration-200 hover:-translate-y-1 hover:shadow-md"
               >
+                {/* Top Envelope Swatch Area */}
                 <div
-                  className="mb-1.5 flex h-7 w-7 items-center justify-center rounded-full shadow-xs"
-                  style={{ backgroundColor: tpl.design_config.sealColor }}
+                  className="relative flex h-48 items-center justify-center px-6 py-7"
+                  style={{ backgroundColor: tpl.design_config.envelopeColor }}
                 >
-                  <Mail className="h-3.5 w-3.5 text-white" />
+                  {/* Top-right Badge */}
+                  <span
+                    className={`absolute right-3.5 top-3.5 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold shadow-xs ${
+                      tpl.is_premium
+                        ? 'bg-[#B59247] text-white'
+                        : 'bg-white/95 text-[#4A3B3E]'
+                    }`}
+                  >
+                    {tpl.is_premium && <Lock className="h-3 w-3" aria-hidden="true" />}
+                    {tpl.is_premium ? t('templates.premium') : t('templates.free')}
+                  </span>
+
+                  {/* Centered Mini Stationery Paper Card */}
+                  <div
+                    className="flex w-52 flex-col items-center justify-center rounded-xl border border-black/5 px-5 py-5 text-center shadow-sm"
+                    style={{
+                      backgroundColor: cardPaperBg,
+                      color: '#261B1E',
+                    }}
+                  >
+                    <div
+                      className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-full shadow-xs"
+                      style={{ backgroundColor: tpl.design_config.sealColor }}
+                    >
+                      <Mail className="h-3.5 w-3.5 text-white" aria-hidden="true" />
+                    </div>
+                    <span
+                      className="text-base leading-snug font-semibold"
+                      style={{ fontFamily: tpl.design_config.fontFamily }}
+                    >
+                      {tpl.name}
+                    </span>
+                    <span className="mt-0.5 text-[11px] font-medium text-[#6E5D60]">
+                      {shortFontLabel(tpl.design_config.fontFamily)}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-sm font-semibold">{tpl.name}</span>
-                <span className="text-[11px] opacity-75">{tpl.design_config.fontFamily}</span>
-              </div>
 
-              <span
-                className={`absolute right-3 top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                  tpl.is_premium
-                    ? 'bg-[#C59B48] text-white'
-                    : 'bg-white/90 text-[#2C1E21]'
-                }`}
-              >
-                {tpl.is_premium && <Crown className="h-3 w-3" />}
-                {tpl.is_premium ? t('templates.premium') : t('templates.free')}
-              </span>
-            </div>
+                {/* Card Content */}
+                <div className="flex flex-1 flex-col justify-between p-6">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7A2840]">
+                      {tpl.category}
+                    </span>
+                    <h2 className="mt-1.5 font-['Fraunces'] text-xl font-semibold text-[#261B1E]">
+                      {tpl.name}
+                    </h2>
+                    <p className="mt-2 text-xs leading-relaxed text-[#5A4A4E]">
+                      {tpl.description}
+                    </p>
+                  </div>
 
-            <div className="flex flex-1 flex-col justify-between p-5">
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B2E46]">
-                  {tpl.category}
-                </span>
-                <h2 className="mt-1 font-serif text-xl font-bold text-[#2C1E21]">{tpl.name}</h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#5C4B4E]">
-                  {tpl.description}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleUseTemplate(tpl.id, tpl.is_premium)}
-                className="mt-5 w-full rounded-full bg-[#8B2E46] py-2.5 text-xs font-semibold text-white transition hover:bg-[#6D2135]"
-              >
-                {tpl.is_premium && !isPlus ? 'Dearly Plus' : t('templates.useTemplate')}
-              </button>
-            </div>
-          </div>
-        ))}
+                  <button
+                    type="button"
+                    onClick={() => handleUseTemplate(tpl.id, tpl.is_premium)}
+                    className="mt-6 w-full rounded-full bg-[#7A2840] py-2.5 text-xs font-semibold text-white transition hover:bg-[#621E32]"
+                  >
+                    {tpl.is_premium && !isPlus ? 'Dearly Plus' : t('templates.useTemplate')}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
