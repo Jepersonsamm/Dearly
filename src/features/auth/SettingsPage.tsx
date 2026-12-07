@@ -25,7 +25,7 @@ export function SettingsPage() {
       preferred_language: language,
     });
     await setAppLanguage(language);
-    setProfile(updated);
+    setProfile({ ...profile, ...updated });
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };

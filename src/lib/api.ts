@@ -104,7 +104,8 @@ export const api = {
       .select('*')
       .single();
     if (error) throw new Error(error.message);
-    return data as Profile;
+    const { data: { user } } = await supabase.auth.getUser();
+    return { ...data, email: user?.email } as Profile;
   },
 
   async deleteAccount(userId: string): Promise<void> {
