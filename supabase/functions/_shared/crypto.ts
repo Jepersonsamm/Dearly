@@ -19,6 +19,25 @@ export async function sha256Hex(input: string): Promise<string> {
     .join('');
 }
 
+export async function sha512Hex(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input);
+  const hashBuffer = await crypto.subtle.digest('SHA-512', data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function timingSafeEqualHex(a: string, b: string): boolean {
+  const left = a.trim().toLowerCase();
+  const right = b.trim().toLowerCase();
+  if (left.length !== right.length || left.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) {
+    diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export function generateShareToken(byteLength = 24): string {
   const bytes = new Uint8Array(byteLength);
   crypto.getRandomValues(bytes);

@@ -176,7 +176,12 @@
     "title": "Paket & Langganan",
     "subtitle": "Mulai gratis untuk menulis surat pertamamu, atau tingkatkan ke Dearly Plus untuk fitur tak terbatas.",
     "currentPlan": "Paket Aktif",
-    "upgradeBtn": "Aktifkan Dearly Plus (Simulasi)",
+    "upgradeBtn": "Berlangganan Dearly Plus",
+    "upgradeBtnDemo": "Aktifkan Dearly Plus (Demo)",
+    "processing": "Memproses pembayaran...",
+    "validUntil": "Aktif hingga",
+    "historyTitle": "Riwayat Pembayaran",
+    "noHistory": "Belum ada transaksi pembayaran.",
     "perMonth": "/ bulan"
   },
   "settings": {

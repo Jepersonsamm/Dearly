@@ -6,6 +6,7 @@ import {
   LetterTemplate,
   MediaType,
   MusicTrack,
+  Payment,
   Profile,
   PublicLetterResponse,
   Subscription,
@@ -453,7 +454,55 @@ export const api = {
 
   async simulateUpgradePremium(userId: string): Promise<Subscription | null> {
     if (!supabase) return demoStore.simulateUpgradePremium(userId);
-    throw new Error('Production checkout requires payment provider webhook configuration.');
+    throw new Error('Gunakan checkout Midtrans untuk mengaktifkan Dearly Plus.');
+  },
+
+  async createMidtransCheckout(planCode = 'premium'): Promise<{
+    orderId: string;
+    token: string;
+    redirectUrl: string;
+    clientKey: string | null;
+    isProduction: boolean;
+    amount: number;
+    currency: string;
+  }> {
+    if (!supabase) {
+      throw new Error('Demo Mode tidak menggunakan Midtrans.');
+    }
+    const { data, error } = await supabase.functions.invoke('create-payment', {
+      body: { planCode },
+    });
+    if (error) {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const body = await ctx.json().catch(() => null);
+        if (body?.error) throw new Error(body.error);
+      }
+      throw new Error(error.message);
+    }
+    if ((data as { error?: string })?.error) {
+      throw new Error((data as { error: string }).error);
+    }
+    return data as {
+      orderId: string;
+      token: string;
+      redirectUrl: string;
+      clientKey: string | null;
+      isProduction: boolean;
+      amount: number;
+      currency: string;
+    };
+  },
+
+  async listUserPayments(userId: string): Promise<Payment[]> {
+    if (!supabase) return demoStore.listUserPayments(userId);
+    const { data, error } = await supabase
+      .from('payments')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Payment[];
   },
 
   async adminGetOverview() {

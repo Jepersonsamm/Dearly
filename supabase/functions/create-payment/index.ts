@@ -1,0 +1,135 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { corsHeaders, jsonResponse } from '../_shared/crypto.ts';
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+
+  try {
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const {
+      data: { user },
+      error: userError,
+    } = await userClient.auth.getUser();
+    if (userError || !user) return jsonResponse({ error: 'Unauthorized' }, 401);
+
+    const serverKey = Deno.env.get('MIDTRANS_SERVER_KEY')?.trim();
+    if (!serverKey) {
+      return jsonResponse(
+        { error: 'MIDTRANS_SERVER_KEY belum dikonfigurasi pada Supabase Edge Function Secrets.' },
+        503
+      );
+    }
+
+    const isProduction = Deno.env.get('MIDTRANS_IS_PRODUCTION') === 'true';
+    const clientKey = Deno.env.get('MIDTRANS_CLIENT_KEY')?.trim() ?? null;
+    const snapEndpoint = isProduction
+      ? 'https://app.midtrans.com/snap/v1/transactions'
+      : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
+
+    const body = await req.json().catch(() => ({}));
+    const planCode = typeof body.planCode === 'string' ? body.planCode : 'premium';
+
+    const adminClient = createClient(supabaseUrl, serviceKey);
+    const { data: plan, error: planErr } = await adminClient
+      .from('subscription_plans')
+      .select('*')
+      .eq('code', planCode)
+      .eq('is_active', true)
+      .single();
+
+    if (planErr || !plan || plan.price <= 0) {
+      return jsonResponse({ error: 'Paket berbayar tidak ditemukan' }, 404);
+    }
+
+    const { data: profile } = await adminClient
+      .from('profiles')
+      .select('display_name')
+      .eq('id', user.id)
+      .single();
+
+    const orderId = `DEARLY-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+
+    const { data: paymentRow, error: payInsertErr } = await adminClient
+      .from('payments')
+      .insert({
+        user_id: user.id,
+        subscription_id: null,
+        provider: 'midtrans',
+        provider_reference: orderId,
+        amount: plan.price,
+        currency: plan.currency,
+        status: 'pending',
+      })
+      .select('id')
+      .single();
+
+    if (payInsertErr) {
+      return jsonResponse({ error: payInsertErr.message }, 500);
+    }
+
+    const basicAuth = btoa(`${serverKey}:`);
+    const snapRes = await fetch(snapEndpoint, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Basic ${basicAuth}`,
+      },
+      body: JSON.stringify({
+        transaction_details: {
+          order_id: orderId,
+          gross_amount: plan.price,
+        },
+        item_details: [
+          {
+            id: plan.code,
+            price: plan.price,
+            quantity: 1,
+            name: `${plan.name} (30 Hari)`,
+          },
+        ],
+        customer_details: {
+          first_name: profile?.display_name || user.email?.split('@')[0] || 'Dearly User',
+          email: user.email,
+        },
+        custom_field1: user.id,
+        custom_field2: plan.code,
+      }),
+    });
+
+    const snapJson = await snapRes.json();
+    if (!snapRes.ok || !snapJson?.token) {
+      await adminClient
+        .from('payments')
+        .update({ status: 'failed' })
+        .eq('id', paymentRow.id);
+
+      return jsonResponse(
+        { error: snapJson?.error_messages?.join(', ') || 'Gagal membuat transaksi Midtrans' },
+        502
+      );
+    }
+
+    return jsonResponse({
+      orderId,
+      token: snapJson.token,
+      redirectUrl: snapJson.redirect_url,
+      clientKey,
+      isProduction,
+      amount: plan.price,
+      currency: plan.currency,
+    });
+  } catch (err) {
+    return jsonResponse({ error: (err as Error).message }, 500);
+  }
+});

@@ -943,6 +943,13 @@ export const demoStore = {
     return sub;
   },
 
+  async listUserPayments(userId: string): Promise<Payment[]> {
+    const db = await getDb();
+    return db.payments
+      .filter((p) => p.user_id === userId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  },
+
   // Admin methods
   async adminGetOverview() {
     const db = await getDb();

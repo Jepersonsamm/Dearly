@@ -145,6 +145,11 @@ describe('Dearly PRD acceptance criteria (demoStore)', () => {
 
     // Upgrade to Dearly Plus unlocks everything
     await demoStore.simulateUpgradePremium(user.id);
+    const payments = await demoStore.listUserPayments(user.id);
+    expect(payments).toHaveLength(1);
+    expect(payments[0].amount).toBe(20000);
+    expect(payments[0].status).toBe('paid');
+
     const letter4 = await demoStore.createLetter(user.id, {
       title: 'Letter 4 Plus',
       recipient_name: 'Sari',

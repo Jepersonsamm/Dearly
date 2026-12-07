@@ -176,7 +176,12 @@
     "title": "Plans & Subscriptions",
     "subtitle": "Start for free to write your first letters, or upgrade to Dearly Plus for unlimited expression.",
     "currentPlan": "Active Plan",
-    "upgradeBtn": "Activate Dearly Plus (Simulated)",
+    "upgradeBtn": "Upgrade to Dearly Plus",
+    "upgradeBtnDemo": "Activate Dearly Plus (Demo)",
+    "processing": "Processing payment...",
+    "validUntil": "Active until",
+    "historyTitle": "Payment History",
+    "noHistory": "No payment transactions yet.",
     "perMonth": "/ month"
   },
   "settings": {
