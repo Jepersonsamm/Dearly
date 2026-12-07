@@ -173,7 +173,7 @@ export function LetterEditorPage() {
             ...prev,
             ...matchedTpl.design_config,
             dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
-            salutation: prev.salutation || 'Untuk Nadia, di setiap senja yang kita lalui,',
+            salutation: prev.salutation || 'Untuk Madeline, di setiap senja yang kita lalui,',
             closingLine: prev.closingLine || matchedTpl.design_config.signature,
           }));
         }
@@ -265,14 +265,14 @@ export function LetterEditorPage() {
 
   const handleFillSample = () => {
     setTitle('Di Setiap Senja yang Kita Lalui');
-    setRecipientName('Nadia');
+    setRecipientName('Madeline');
     setContent(
       '<p>Ada hari-hari ketika kata terasa terlalu singkat untuk menampung betapa tenangnya hatiku setiap kali mendengar suaramu. Di tengah riuhnya kota dan waktu yang terus berlari, namamu selalu menjadi tempat pulang yang paling hangat.</p><p>Terima kasih telah mengajariku bahwa cinta hadir dalam hal-hal sederhana: kopi hangat di pagi hari, genggaman tangan saat hujan turun, dan tawa kecil yang hanya kita berdua mengerti.</p>'
     );
     setDesignConfig((prev) => ({
       ...prev,
       dateLine: 'Jakarta, 7 Desember 2026',
-      salutation: 'Untuk Nadia, di setiap senja yang kita lalui,',
+      salutation: 'Untuk Madeline, di setiap senja yang kita lalui,',
       closingLine: 'Dengan seluruh rindu dan kasih,',
       signature: 'Ardian',
       postscript: 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.',
@@ -808,7 +808,7 @@ export function LetterEditorPage() {
                         type="text"
                         value={recipientName}
                         onChange={(e) => setRecipientName(e.target.value)}
-                        placeholder="Nadia"
+                        placeholder="Madeline"
                         className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                       />
                     </div>
@@ -839,7 +839,7 @@ export function LetterEditorPage() {
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, salutation: e.target.value }))
                       }
-                      placeholder="Untuk Nadia, di setiap senja yang kita lalui,"
+                      placeholder="Untuk Madeline, di setiap senja yang kita lalui,"
                       className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                     />
                   </div>

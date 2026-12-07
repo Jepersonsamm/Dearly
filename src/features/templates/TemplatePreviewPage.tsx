@@ -191,8 +191,8 @@ export function TemplatePreviewPage() {
                 style={{ fontFamily: template.design_config.fontFamily }}
               >
                 {isEn
-                  ? 'For Nadia, through every twilight we share,'
-                  : 'Untuk Nadia, di setiap senja yang kita lalui,'}
+                  ? 'For Madeline, through every twilight we share,'
+                  : 'Untuk Madeline, di setiap senja yang kita lalui,'}
               </h2>
 
               {/* Sample Body */}

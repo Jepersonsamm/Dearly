@@ -372,7 +372,7 @@ export const api = {
           recipient_name: 'Raka Pratama',
           content:
             '<p>Halo Raka,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
-          design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Nadia' },
+          design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Madeline' },
           published_at: new Date().toISOString(),
           view_count: 1,
           max_views: null,

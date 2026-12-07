@@ -299,7 +299,7 @@ async function createSeedDb(): Promise<DemoDB> {
       {
         id: demoUserId,
         email: 'demo@dearly.app',
-        display_name: 'Nadia Kirana',
+        display_name: 'Madeline Kirana',
         avatar_url: null,
         preferred_language: 'id',
         role: 'user',
@@ -330,7 +330,7 @@ async function createSeedDb(): Promise<DemoDB> {
         content:
           '<p>Halo Raka,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
         status: 'published',
-        design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Nadia' },
+        design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Madeline' },
         share_token_hash: sampleHash,
         has_password: false,
         password_hash: null,

@@ -70,7 +70,7 @@ export function RegisterPage() {
               type="text"
               {...register('displayName')}
               className="w-full rounded-xl border border-[#DFD3C3] bg-[#FAF6F0]/40 px-3.5 py-2.5 text-sm focus:border-[#8B2E46] focus:outline-none"
-              placeholder="Nadia"
+              placeholder="Madeline"
             />
             {errors.displayName && (
               <p className="mt-1 text-xs text-rose-600">{errors.displayName.message}</p>
