@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  Activity,
   Archive,
   Ban,
   Check,
@@ -11,6 +12,7 @@ import {
   ExternalLink,
   Heart,
   PenLine,
+  QrCode,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -18,7 +20,9 @@ import { api } from '@/lib/api';
 import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
-import { LetterStatus } from '@/types';
+import { QrCodeModal } from '@/components/shared/QrCodeModal';
+import { LetterActivityModal } from '@/components/shared/LetterActivityModal';
+import { Letter, LetterStatus } from '@/types';
 import { formatDate } from '@/lib/utils';
 
 const STATUSES: Array<LetterStatus | 'all'> = [
@@ -40,6 +44,8 @@ export function LettersListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<LetterStatus | 'all'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [qrLetter, setQrLetter] = useState<Letter | null>(null);
+  const [activityLetter, setActivityLetter] = useState<Letter | null>(null);
 
   const { data: letters = [], isLoading } = useQuery({
     queryKey: ['letters', profile?.id],
@@ -202,25 +208,45 @@ export function LettersListPage() {
                     <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => setActivityLetter(letter)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#EAE0D2] px-2.5 py-1.5 text-xs font-semibold text-[#5C4B4E] hover:border-[#8B2E46] hover:text-[#8B2E46]"
+                    title={lang === 'en' ? 'Activity log' : 'Riwayat aktivitas'}
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{lang === 'en' ? 'Activity' : 'Riwayat'}</span>
+                  </button>
+
                   {letter.last_share_token &&
                     (letter.status === 'published' || letter.status === 'scheduled') && (
-                      <button
-                        type="button"
-                        onClick={() => handleCopyShareLink(letter.id, letter.last_share_token!)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-[#8B2E46] hover:border-[#8B2E46]"
-                      >
-                        {copiedId === letter.id ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            {t('editor.copied')}
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            {t('editor.copyLink')}
-                          </>
-                        )}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyShareLink(letter.id, letter.last_share_token!)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-[#8B2E46] hover:border-[#8B2E46]"
+                        >
+                          {copiedId === letter.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              {t('editor.copied')}
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              {t('editor.copyLink')}
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQrLetter(letter)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-2.5 py-1.5 text-xs font-semibold text-[#5C4B4E] hover:border-[#8B2E46] hover:text-[#8B2E46]"
+                          title="QR Code"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                        </button>
+                      </>
                     )}
 
                   {letter.last_share_token && letter.status === 'published' && (
@@ -276,6 +302,22 @@ export function LettersListPage() {
           })
         )}
       </div>
+      <QrCodeModal
+        open={Boolean(qrLetter?.last_share_token)}
+        onClose={() => setQrLetter(null)}
+        url={
+          qrLetter?.last_share_token
+            ? `${window.location.origin}/letter/${qrLetter.last_share_token}`
+            : ''
+        }
+        title={qrLetter?.title || 'Surat Dearly'}
+        recipientName={qrLetter?.recipient_name}
+      />
+
+      <LetterActivityModal
+        letter={activityLetter}
+        onClose={() => setActivityLetter(null)}
+      />
     </div>
   );
 }

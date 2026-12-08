@@ -8,12 +8,15 @@ import {
   Copy,
   Crown,
   Eye,
+  Flower2,
   Heart,
   ImagePlus,
   Lock,
+  Mail,
   Mic,
   Music,
   Play,
+  QrCode,
   Save,
   Send,
   Sparkles,
@@ -34,11 +37,13 @@ import {
   LetterMedia,
   OrnamentType,
   PaperStyle,
+  SealStyle,
 } from '@/types';
 import { RichTextEditor } from './RichTextEditor';
 import { VoiceRecorder } from '../media/VoiceRecorder';
 import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { QrCodeModal } from '@/components/shared/QrCodeModal';
 import {
   CornerOrnaments,
   LuxuryWatermark,
@@ -93,6 +98,7 @@ export function LetterEditorPage() {
   const [scheduledAt, setScheduledAt] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
@@ -676,6 +682,63 @@ export function LetterEditorPage() {
                       title="Pilih warna segel khusus"
                     />
                   </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'mail', label: 'Amplop', icon: Mail },
+                        { id: 'heart', label: 'Hati', icon: Heart },
+                        { id: 'floral', label: 'Bunga', icon: Flower2 },
+                        { id: 'star', label: 'Bintang', icon: Sparkles },
+                        { id: 'monogram', label: 'Inisial', icon: null },
+                      ] as Array<{ id: SealStyle; label: string; icon: typeof Mail | null }>
+                    ).map((opt) => {
+                      const active = (designConfig.sealStyle ?? 'mail') === opt.id;
+                      const Icon = opt.icon;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setDesignConfig((prev) => ({
+                              ...prev,
+                              sealStyle: opt.id,
+                              sealText:
+                                opt.id === 'monogram' && !prev.sealText
+                                  ? (profile?.display_name?.trim()[0] || 'D').toUpperCase()
+                                  : prev.sealText,
+                            }))
+                          }
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            active
+                              ? 'border-[#7A2840] bg-[#7A2840]/10 text-[#7A2840]'
+                              : 'border-[#DFD4C7] bg-white text-[#5A4A4E] hover:border-[#7A2840]/40'
+                          }`}
+                        >
+                          {Icon ? (
+                            <Icon className="h-3 w-3" />
+                          ) : (
+                            <span className="font-serif text-xs font-bold">Aa</span>
+                          )}
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                    {designConfig.sealStyle === 'monogram' && (
+                      <input
+                        type="text"
+                        maxLength={3}
+                        value={designConfig.sealText ?? ''}
+                        onChange={(e) =>
+                          setDesignConfig((prev) => ({
+                            ...prev,
+                            sealText: e.target.value.toUpperCase().slice(0, 3),
+                          }))
+                        }
+                        placeholder="M / S&A"
+                        className="w-20 rounded-full border border-[#7A2840]/40 bg-white px-2.5 py-1 text-center font-serif text-xs font-bold uppercase text-[#261B1E] focus:border-[#7A2840] focus:outline-none"
+                      />
+                    )}
+                  </div>
                 </div>
 
                 <div>
@@ -820,7 +883,7 @@ export function LetterEditorPage() {
                     >
                       <option value="petals">Floating Petals</option>
                       <option value="confetti">Gentle Confetti</option>
-                      <option value="typewriter">Classic Calm</option>
+                      <option value="typewriter">Typewriter Effect</option>
                       <option value="none">None</option>
                     </select>
                   </div>
@@ -1336,6 +1399,14 @@ export function LetterEditorPage() {
                         >
                           {t('letters.preview')}
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => setQrModalOpen(true)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#8B2E46]/40 bg-white px-3 py-1 text-[11px] font-semibold text-[#8B2E46] hover:border-[#8B2E46]"
+                        >
+                          <QrCode className="h-3 w-3" />
+                          QR Code
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1425,7 +1496,19 @@ export function LetterEditorPage() {
                         }`}
                         style={{ backgroundColor: designConfig.sealColor }}
                       >
-                        <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                        {designConfig.sealStyle === 'floral' ? (
+                          <Flower2 className="h-4.5 w-4.5 text-white" aria-hidden="true" />
+                        ) : designConfig.sealStyle === 'star' ? (
+                          <Sparkles className="h-4.5 w-4.5 text-white" aria-hidden="true" />
+                        ) : designConfig.sealStyle === 'mail' ? (
+                          <Mail className="h-4.5 w-4.5 text-white" aria-hidden="true" />
+                        ) : designConfig.sealStyle === 'monogram' ? (
+                          <span className="font-['Cormorant_Garamond'] text-sm font-bold tracking-wider text-white">
+                            {(designConfig.sealText?.trim() || 'D').slice(0, 3).toUpperCase()}
+                          </span>
+                        ) : (
+                          <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1552,6 +1635,15 @@ export function LetterEditorPage() {
             musicTrack={selectedTrack}
           />
         </div>
+      )}
+      {shareUrl && (
+        <QrCodeModal
+          open={qrModalOpen}
+          onClose={() => setQrModalOpen(false)}
+          url={shareUrl}
+          title={title || 'Surat Dearly'}
+          recipientName={recipientName}
+        />
       )}
     </div>
   );

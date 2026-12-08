@@ -17,7 +17,8 @@ export type LetterEventType =
   | 'letter_opened'
   | 'envelope_opened'
   | 'letter_viewed'
-  | 'audio_played';
+  | 'audio_played'
+  | 'password_failed';
 
 export type PaperStyle =
   | 'paper-cream'
@@ -30,6 +31,8 @@ export type OrnamentType = 'none' | 'floral' | 'hearts' | 'stars' | 'botanical';
 
 export type AnimationEffect = 'none' | 'petals' | 'confetti' | 'typewriter';
 
+export type SealStyle = 'mail' | 'heart' | 'floral' | 'star' | 'monogram';
+
 export interface LetterDesignConfig {
   paperStyle: PaperStyle;
   fontFamily: 'Playfair Display' | 'Cormorant Garamond' | 'Lora' | 'Caveat' | 'Plus Jakarta Sans';
@@ -37,6 +40,8 @@ export interface LetterDesignConfig {
   textColor: string;
   envelopeColor: string;
   sealColor: string;
+  sealStyle?: SealStyle;
+  sealText?: string;
   ornament: OrnamentType;
   animationEffect: AnimationEffect;
   signature: string;
@@ -184,6 +189,8 @@ export interface Payment {
 
 export interface PublicLetterResponse {
   requiresPassword: boolean;
+  isScheduled?: boolean;
+  scheduledAt?: string | null;
   letterMeta?: {
     id: string;
     title: string;

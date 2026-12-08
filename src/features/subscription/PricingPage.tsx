@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Check, CreditCard, Crown, Loader2, RefreshCw } from 'lucide-react';
+import { Check, CreditCard, Crown, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -51,7 +51,6 @@ export function PricingPage() {
   const queryClient = useQueryClient();
   const { profile, subscription, refreshSubscription } = useAuthStore();
   const [loadingPay, setLoadingPay] = useState(false);
-  const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'info' | 'error';
     text: string;
@@ -62,18 +61,11 @@ export function PricingPage() {
     queryFn: () => api.listPlans(),
   });
 
-  const { data: payments = [] } = useQuery({
-    queryKey: ['userPayments', profile?.id],
-    queryFn: () => api.listUserPayments(profile!.id),
-    enabled: Boolean(profile),
-  });
-
   const activePlanCode = isPlusSubscription(subscription) ? 'premium' : 'free';
   const lang = i18n.language === 'en' ? 'en' : 'id';
 
   const verifyOrderNow = async (orderId: string) => {
     if (!profile) return;
-    setVerifyingOrderId(orderId);
     try {
       const res = await api.verifyMidtransPayment(orderId);
       await refreshSubscription();
@@ -96,8 +88,6 @@ export function PricingPage() {
         type: 'error',
         text: (err as Error).message,
       });
-    } finally {
-      setVerifyingOrderId(null);
     }
   };
 
@@ -148,7 +138,7 @@ export function PricingPage() {
             onPending: async () => {
               setStatusMessage({
                 type: 'info',
-                text: `Transaksi ${checkout.orderId} menunggu pembayaran. Setelah bayar di simulator/bank, klik "Cek Status" atau refresh halaman.`,
+                text: `Transaksi ${checkout.orderId} menunggu pembayaran. Setelah bayar, Anda bisa cek statusnya di halaman Pengaturan / Profil.`,
               });
               await queryClient.invalidateQueries({ queryKey: ['userPayments', profile.id] });
             },
@@ -312,65 +302,6 @@ export function PricingPage() {
             );
           })}
         </div>
-
-        {/* User Payment History */}
-        {profile && (
-          <section className="mt-12 rounded-3xl border border-[#EAE0D2] bg-[#FFFDF9] p-6 shadow-xs">
-            <h2 className="font-['Fraunces'] text-lg font-semibold text-[#261B1E]">
-              {t('pricing.historyTitle')}
-            </h2>
-
-            {payments.length === 0 ? (
-              <p className="mt-2 text-xs text-[#6E5D60]">{t('pricing.noHistory')}</p>
-            ) : (
-              <div className="mt-4 space-y-2.5 text-xs">
-                {payments.map((pay) => (
-                  <div
-                    key={pay.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAE0D2] bg-[#FAF7F2]/60 px-4 py-3"
-                  >
-                    <div>
-                      <p className="font-semibold text-[#261B1E]">
-                        {formatCurrencyIDR(pay.amount, pay.currency)} · {pay.provider.toUpperCase()}
-                      </p>
-                      <p className="mt-0.5 text-[#6E5D60]">
-                        Order: {pay.provider_reference || '-'} · {formatDate(pay.created_at, lang)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {pay.status === 'pending' && pay.provider === 'midtrans' && pay.provider_reference && (
-                        <button
-                          type="button"
-                          disabled={verifyingOrderId === pay.provider_reference}
-                          onClick={() => verifyOrderNow(pay.provider_reference!)}
-                          className="inline-flex items-center gap-1 rounded-full border border-[#DFD4C7] bg-white px-3 py-1 text-[11px] font-semibold text-[#7A2840] transition hover:border-[#7A2840] disabled:opacity-50"
-                        >
-                          <RefreshCw
-                            className={`h-3 w-3 ${
-                              verifyingOrderId === pay.provider_reference ? 'animate-spin' : ''
-                            }`}
-                          />
-                          Cek Status
-                        </button>
-                      )}
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-semibold uppercase text-[10px] ${
-                          pay.status === 'paid'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : pay.status === 'pending'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-700'
-                        }`}
-                      >
-                        {pay.status}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
       </div>
     </div>
   );

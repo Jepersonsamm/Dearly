@@ -32,7 +32,7 @@ export function Navbar() {
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#DFD4C7]/60 bg-[#FAF7F2]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[#DFD4C7]/60 bg-[#FAF7F2]/95 backdrop-blur-md print:hidden">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex items-center gap-2.5 group">

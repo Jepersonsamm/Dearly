@@ -10,6 +10,7 @@ import {
   Music,
   Pause,
   Play,
+  Printer,
   Sparkles,
   Volume2,
   VolumeX,
@@ -17,7 +18,7 @@ import {
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { sanitizeLetterHtml } from '@/lib/sanitize';
 import { formatDuration } from '@/lib/utils';
-import { LetterDesignConfig, LetterMedia, MusicTrack } from '@/types';
+import { LetterDesignConfig, LetterMedia, MusicTrack, SealStyle } from '@/types';
 import {
   CornerOrnaments,
   LuxuryWatermark,
@@ -61,6 +62,86 @@ const FONT_SIZE_MAP: Record<LetterDesignConfig['fontSize'], string> = {
   lg: 'text-lg sm:text-xl',
 };
 
+function sliceHtmlByChars(html: string, maxChars: number): { html: string; totalChars: number } {
+  if (typeof DOMParser === 'undefined') {
+    return { html, totalChars: html.length };
+  }
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return { html, totalChars: 0 };
+
+  let totalChars = 0;
+  let remaining = maxChars;
+
+  const walk = (node: Node) => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.textContent ?? '';
+        totalChars += text.length;
+        if (remaining <= 0) {
+          child.textContent = '';
+        } else if (text.length > remaining) {
+          child.textContent = text.slice(0, remaining);
+          remaining = 0;
+        } else {
+          remaining -= text.length;
+        }
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        walk(child);
+      }
+    }
+  };
+
+  walk(root);
+  return { html: root.innerHTML, totalChars };
+}
+
+function WaxSealIcon({
+  style,
+  text,
+  size = 'lg',
+}: {
+  style?: SealStyle;
+  text?: string;
+  size?: 'sm' | 'lg';
+}) {
+  const iconClass =
+    size === 'lg'
+      ? 'h-8 w-8 text-white transition-transform group-hover:scale-110'
+      : 'h-4.5 w-4.5 text-white';
+
+  switch (style) {
+    case 'heart':
+      return <Heart className={`${iconClass} fill-current`} />;
+    case 'floral':
+      return <Flower2 className={iconClass} />;
+    case 'star':
+      return <Sparkles className={iconClass} />;
+    case 'monogram': {
+      const initials = (text?.trim() || 'D').slice(0, 3).toUpperCase();
+      return (
+        <span
+          className={`font-['Cormorant_Garamond'] font-bold tracking-wider text-white transition-transform group-hover:scale-110 ${
+            size === 'lg'
+              ? initials.length > 2
+                ? 'text-xl'
+                : 'text-2xl'
+              : initials.length > 2
+                ? 'text-xs'
+                : 'text-sm'
+          }`}
+        >
+          {initials}
+        </span>
+      );
+    }
+    case 'mail':
+    default:
+      return <Mail className={iconClass} />;
+  }
+}
+
 function OrnamentHeader({ ornament, color }: { ornament: LetterDesignConfig['ornament']; color: string }) {
   if (ornament === 'none') return null;
   const Icon =
@@ -84,7 +165,7 @@ function FloatingParticles({ effect }: { effect: LetterDesignConfig['animationEf
   if (effect === 'none' || effect === 'typewriter') return null;
   const items = Array.from({ length: 14 }, (_, i) => i);
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden" aria-hidden="true">
+    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden print:hidden" aria-hidden="true">
       {items.map((idx) => {
         const left = `${(idx * 7.3) % 100}%`;
         const delay = (idx % 5) * 0.25;
@@ -134,6 +215,45 @@ export function InteractiveEnvelope({
   const photos = useMemo(() => media.filter((m) => m.media_type === 'image'), [media]);
   const voiceNotes = useMemo(() => media.filter((m) => m.media_type === 'voice' || m.media_type === 'audio'), [media]);
   const cleanHtml = useMemo(() => sanitizeLetterHtml(content), [content]);
+
+  const useTypewriter =
+    designConfig.animationEffect === 'typewriter' && !skipAnimation && !prefersReducedMotion;
+  const totalBodyChars = useMemo(() => sliceHtmlByChars(cleanHtml, Number.MAX_SAFE_INTEGER).totalChars, [cleanHtml]);
+  const [typedChars, setTypedChars] = useState(0);
+  const [typingDone, setTypingDone] = useState(!useTypewriter);
+
+  useEffect(() => {
+    if (stage !== 'open') return;
+    if (!useTypewriter || totalBodyChars === 0) {
+      setTypedChars(totalBodyChars);
+      setTypingDone(true);
+      return;
+    }
+
+    setTypedChars(0);
+    setTypingDone(false);
+
+    // Adaptive step so short letters feel gentle and long letters finish within ~10-12s
+    const charsPerTick = Math.max(1, Math.ceil(totalBodyChars / 420));
+    const timer = window.setInterval(() => {
+      setTypedChars((prev) => {
+        const next = prev + charsPerTick;
+        if (next >= totalBodyChars) {
+          window.clearInterval(timer);
+          setTypingDone(true);
+          return totalBodyChars;
+        }
+        return next;
+      });
+    }, 24);
+
+    return () => window.clearInterval(timer);
+  }, [stage, useTypewriter, totalBodyChars]);
+
+  const displayedHtml = useMemo(() => {
+    if (!useTypewriter || typingDone) return cleanHtml;
+    return sliceHtmlByChars(cleanHtml, typedChars).html;
+  }, [cleanHtml, useTypewriter, typingDone, typedChars]);
 
   useEffect(() => {
     return () => {
@@ -275,7 +395,11 @@ export function InteractiveEnvelope({
                 style={{ backgroundColor: designConfig.sealColor }}
                 aria-label={t('recipient.tapEnvelope')}
               >
-                <Mail className="h-8 w-8 text-white transition-transform group-hover:scale-110" />
+                <WaxSealIcon
+                  style={designConfig.sealStyle}
+                  text={designConfig.sealText}
+                  size="lg"
+                />
               </button>
 
               <div className="mt-6" style={{ color: envelopeTextColor }}>
@@ -312,7 +436,7 @@ export function InteractiveEnvelope({
           >
             {/* Music Bar (only interactive / non-blocking) */}
             {musicTrack && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5D7C6] bg-white/90 px-4 py-2.5 text-xs shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5D7C6] bg-white/90 px-4 py-2.5 text-xs shadow-xs print:hidden">
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
@@ -355,7 +479,7 @@ export function InteractiveEnvelope({
             )}
 
             {mediaError && (
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800">
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 print:hidden">
                 <Music className="h-4 w-4 shrink-0" />
                 {t('recipient.mediaError')}
               </div>
@@ -363,7 +487,7 @@ export function InteractiveEnvelope({
 
             {/* Letter Paper */}
             <div
-              className={`relative overflow-hidden rounded-3xl border p-4 shadow-xl sm:p-6 ${designConfig.paperStyle} ${
+              className={`dearly-letter-sheet relative overflow-hidden rounded-3xl border p-4 shadow-xl sm:p-6 ${designConfig.paperStyle} ${
                 isMidnight
                   ? 'border-white/10'
                   : isLuxury
@@ -434,8 +558,24 @@ export function InteractiveEnvelope({
                   className={`dearly-prose mt-6 ${FONT_CLASS_MAP[designConfig.fontFamily]} ${
                     FONT_SIZE_MAP[designConfig.fontSize]
                   }`}
-                  dangerouslySetInnerHTML={{ __html: cleanHtml }}
+                  dangerouslySetInnerHTML={{ __html: displayedHtml }}
                 />
+
+                {useTypewriter && !typingDone && (
+                  <div className="mt-3 flex items-center justify-between print:hidden">
+                    <span className="inline-block h-4 w-0.5 animate-pulse bg-current opacity-70" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTypedChars(totalBodyChars);
+                        setTypingDone(true);
+                      }}
+                      className="rounded-full border border-current/25 px-3 py-1 text-[11px] font-semibold opacity-75 transition hover:opacity-100"
+                    >
+                      {t('recipient.skipTyping', { defaultValue: 'Tampilkan semua' })}
+                    </button>
+                  </div>
+                )}
 
                 {/* Photos: Polaroid Washi-Tape for Plus, Clean Cards for Free */}
                 {photos.length > 0 && (
@@ -470,7 +610,7 @@ export function InteractiveEnvelope({
 
                 {/* Voice Notes */}
                 {voiceNotes.length > 0 && (
-                  <div className="mt-8 space-y-3 rounded-2xl border border-black/10 bg-black/5 p-4">
+                  <div className="mt-8 space-y-3 rounded-2xl border border-black/10 bg-black/5 p-4 print:hidden">
                     <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
                       <Mic className="h-3.5 w-3.5" />
                       {t('recipient.voiceTitle')}
@@ -519,6 +659,27 @@ export function InteractiveEnvelope({
                   </div>
                 )}
               </div>
+            </div>
+
+            <div className="mt-5 flex justify-center print:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!typingDone) {
+                    setTypedChars(totalBodyChars);
+                    setTypingDone(true);
+                    window.setTimeout(() => window.print(), 60);
+                  } else {
+                    window.print();
+                  }
+                }}
+                className="inline-flex items-center gap-2 rounded-full border border-[#DFD3C3] bg-white/90 px-5 py-2 text-xs font-semibold text-[#5C4B4E] shadow-xs transition hover:border-[#8B2E46] hover:text-[#8B2E46]"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                {t('recipient.printOrSavePdf', {
+                  defaultValue: 'Simpan PDF / Cetak Surat',
+                })}
+              </button>
             </div>
           </motion.article>
         )}

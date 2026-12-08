@@ -104,3 +104,21 @@
   pointer-events: none;
   height: 0;
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .dearly-letter-sheet {
+    box-shadow: none !important;
+    border-radius: 16px !important;
+    max-width: 100% !important;
+  }
+}

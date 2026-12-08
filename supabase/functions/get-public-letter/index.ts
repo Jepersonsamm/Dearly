@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
     const tokenHash = await sha256Hex(token);
     const { data: letter, error } = await adminClient
       .from('letters')
-      .select('id, title, recipient_name, content, status, design_config, password_hash, expires_at, max_views, view_count, is_active, music_track_id, published_at')
+      .select('id, title, recipient_name, content, status, design_config, password_hash, expires_at, max_views, view_count, is_active, music_track_id, published_at, scheduled_at')
       .eq('share_token_hash', tokenHash)
       .single();
 
@@ -31,8 +31,37 @@ Deno.serve(async (req) => {
     if (!letter.is_active || letter.status === 'disabled') {
       return jsonResponse({ error: 'disabled' }, 403);
     }
-    if (letter.status === 'draft' || letter.status === 'scheduled' || letter.status === 'archived') {
+    if (letter.status === 'draft' || letter.status === 'archived') {
       return jsonResponse({ error: 'unavailable' }, 403);
+    }
+    if (letter.status === 'scheduled') {
+      const scheduledTime = letter.scheduled_at ? new Date(letter.scheduled_at).getTime() : null;
+      if (scheduledTime && scheduledTime <= Date.now()) {
+        // Auto-publish immediately if due time has passed before cron tick
+        const nowIso = new Date().toISOString();
+        await adminClient
+          .from('letters')
+          .update({ status: 'published', published_at: nowIso })
+          .eq('id', letter.id)
+          .eq('status', 'scheduled');
+        letter.status = 'published';
+        letter.published_at = nowIso;
+      } else if (letter.scheduled_at) {
+        return jsonResponse({
+          requiresPassword: false,
+          isScheduled: true,
+          scheduledAt: letter.scheduled_at,
+          letterMeta: {
+            id: letter.id,
+            title: letter.title,
+            recipient_name: letter.recipient_name,
+            envelopeColor: letter.design_config?.envelopeColor ?? '#8B2E46',
+            sealColor: letter.design_config?.sealColor ?? '#C59B48',
+          },
+        });
+      } else {
+        return jsonResponse({ error: 'unavailable' }, 403);
+      }
     }
     if (letter.status === 'expired' || (letter.expires_at && new Date(letter.expires_at) <= new Date())) {
       return jsonResponse({ error: 'expired' }, 410);

@@ -1,14 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Lock, MailX } from 'lucide-react';
+import { CalendarClock, Hourglass, Lock, MailX, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
+import { formatDate } from '@/lib/utils';
 import { PublicLetterResponse } from '@/types';
 import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 
+function getRemainingParts(targetIso: string, nowMs: number) {
+  const diff = Math.max(0, new Date(targetIso).getTime() - nowMs);
+  const totalSeconds = Math.floor(diff / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return { diff, days, hours, minutes, seconds };
+}
+
 export function PublicLetterPage() {
   const { token } = useParams<{ token: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language === 'en' ? 'en' : 'id';
 
   const [loading, setLoading] = useState(true);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -16,31 +28,43 @@ export function PublicLetterPage() {
   const [password, setPassword] = useState('');
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  useEffect(() => {
+  const loadLetter = useCallback(async () => {
     if (!token) return;
-    let active = true;
     setLoading(true);
     setErrorCode(null);
-
-    api
-      .getPublicLetter(token)
-      .then((res) => {
-        if (!active) return;
-        setPayload(res);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setErrorCode((err as Error).message || 'unavailable');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    try {
+      const res = await api.getPublicLetter(token);
+      setPayload(res);
+    } catch (err) {
+      setErrorCode((err as Error).message || 'unavailable');
+    } finally {
+      setLoading(false);
+    }
   }, [token]);
+
+  useEffect(() => {
+    loadLetter();
+  }, [loadLetter]);
+
+  // Live 1-second ticker for Time Capsule / scheduled letters
+  useEffect(() => {
+    if (!payload?.isScheduled || !payload.scheduledAt) return;
+    const targetMs = new Date(payload.scheduledAt).getTime();
+    setNowMs(Date.now());
+
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= targetMs) {
+        window.clearInterval(timer);
+        loadLetter();
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [payload?.isScheduled, payload?.scheduledAt, loadLetter]);
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +112,96 @@ export function PublicLetterPage() {
         >
           {t('recipient.backHome')}
         </Link>
+      </div>
+    );
+  }
+
+  if (payload.isScheduled && payload.scheduledAt) {
+    const { diff, days, hours, minutes, seconds } = getRemainingParts(payload.scheduledAt, nowMs);
+    const envelopeColor = payload.letterMeta?.envelopeColor || '#8B2E46';
+    const sealColor = payload.letterMeta?.sealColor || '#C59B48';
+    const timeUnits = [
+      { value: days, label: t('recipient.countdownDays') },
+      { value: hours, label: t('recipient.countdownHours') },
+      { value: minutes, label: t('recipient.countdownMinutes') },
+      { value: seconds, label: t('recipient.countdownSeconds') },
+    ];
+
+    return (
+      <div className="mx-auto flex min-h-[78vh] max-w-lg items-center px-4 py-12">
+        <div className="relative w-full overflow-hidden rounded-3xl border border-[#E5D7C6] bg-[#FFFDF8] p-8 text-center shadow-xl">
+          <div
+            className="pointer-events-none absolute -top-20 left-1/2 h-44 w-72 -translate-x-1/2 rounded-full opacity-15 blur-3xl"
+            style={{ backgroundColor: envelopeColor }}
+          />
+
+          <div
+            className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full text-white shadow-md ring-4 ring-[#FAF6F0]"
+            style={{ backgroundColor: envelopeColor }}
+          >
+            <Hourglass className="h-7 w-7" style={{ color: '#FFFDF8' }} />
+            <span
+              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full shadow-xs"
+              style={{ backgroundColor: sealColor }}
+            >
+              <Sparkles className="h-3 w-3 text-white" />
+            </span>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D7C6] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#8B2E46]">
+            {t('recipient.timeCapsuleBadge')}
+          </span>
+
+          {payload.letterMeta?.recipient_name && (
+            <p className="mt-4 font-['Caveat'] text-3xl text-[#8B2E46]">
+              {t('recipient.dear')} {payload.letterMeta.recipient_name},
+            </p>
+          )}
+
+          <h1 className="mt-1 font-serif text-2xl font-bold text-[#2C1E21]">
+            {payload.letterMeta?.title || t('recipient.scheduledTitle')}
+          </h1>
+
+          <p className="mt-2 text-sm text-[#5C4B4E]">{t('recipient.scheduledSubtitle')}</p>
+
+          <div className="mt-6 grid grid-cols-4 gap-2.5 sm:gap-3">
+            {timeUnits.map((unit) => (
+              <div
+                key={unit.label}
+                className="rounded-2xl border border-[#E5D7C6] bg-white px-2 py-3.5 shadow-xs"
+              >
+                <p className="font-serif text-2xl font-bold tabular-nums text-[#2C1E21] sm:text-3xl">
+                  {String(unit.value).padStart(2, '0')}
+                </p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C7A7D]">
+                  {unit.label}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#FAF6F0] px-4 py-1.5 text-xs text-[#5C4B4E]">
+            <CalendarClock className="h-3.5 w-3.5 text-[#8B2E46]" />
+            <span>
+              {t('recipient.opensAt')}:{' '}
+              <strong className="font-semibold text-[#2C1E21]">
+                {formatDate(payload.scheduledAt, lang)}
+              </strong>
+            </span>
+          </div>
+
+          {diff === 0 && (
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={loadLetter}
+                className="rounded-full bg-[#8B2E46] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#6D2135]"
+              >
+                {t('recipient.openNow')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }

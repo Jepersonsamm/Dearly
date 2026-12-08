@@ -770,7 +770,24 @@ export const demoStore = {
     const letter = db.letters.find((l) => l.share_token_hash === tokenHash);
     if (!letter) throw new Error('not_found');
     if (!letter.is_active || letter.status === 'disabled') throw new Error('disabled');
-    if (letter.status === 'draft' || letter.status === 'scheduled' || letter.status === 'archived') {
+    if (letter.status === 'draft' || letter.status === 'archived') {
+      throw new Error('unavailable');
+    }
+    if (letter.status === 'scheduled') {
+      if (letter.scheduled_at && new Date(letter.scheduled_at).getTime() > Date.now()) {
+        return {
+          requiresPassword: false,
+          isScheduled: true,
+          scheduledAt: letter.scheduled_at,
+          letterMeta: {
+            id: letter.id,
+            title: letter.title,
+            recipient_name: letter.recipient_name,
+            envelopeColor: letter.design_config.envelopeColor,
+            sealColor: letter.design_config.sealColor,
+          },
+        };
+      }
       throw new Error('unavailable');
     }
     if (letter.status === 'expired' || (letter.expires_at && new Date(letter.expires_at) <= new Date())) {
