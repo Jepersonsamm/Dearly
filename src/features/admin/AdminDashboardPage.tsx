@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Ban, CheckCircle2, CreditCard, Music, Palette, Plus, Shield, Trash2, Users } from 'lucide-react';
+import { Ban, CheckCircle2, CreditCard, Crown, Music, Palette, Plus, Shield, Trash2, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -255,13 +255,13 @@ export function AdminDashboardPage() {
                 <option value="family">Family</option>
                 <option value="anniversary">Anniversary</option>
               </select>
-              <label className="inline-flex items-center gap-1.5 text-xs">
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2C1E21]">
                 <input
                   type="checkbox"
                   checked={newTplPremium}
                   onChange={(e) => setNewTplPremium(e.target.checked)}
                 />
-                Plus
+                Premium (Plus)
               </label>
             </div>
             <button
@@ -284,6 +284,16 @@ export function AdminDashboardPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-serif text-base font-bold text-[#2C1E21]">{tpl.name}</p>
                       <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                          tpl.is_premium
+                            ? 'bg-[#C59B48]/20 text-[#8C6821]'
+                            : 'bg-stone-100 text-[#5C4B4E]'
+                        }`}
+                      >
+                        {tpl.is_premium && <Crown className="h-2.5 w-2.5 text-[#C59B48]" />}
+                        {tpl.is_premium ? 'Premium' : 'Free'}
+                      </span>
+                      <span
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                           tpl.is_active
                             ? 'bg-emerald-50 text-emerald-700'
@@ -293,9 +303,7 @@ export function AdminDashboardPage() {
                         {tpl.is_active ? 'Aktif' : 'Nonaktif'}
                       </span>
                     </div>
-                    <p className="text-[#6E5D60]">
-                      {tpl.category} · {tpl.is_premium ? 'Plus' : 'Free'}
-                    </p>
+                    <p className="mt-0.5 capitalize text-[#6E5D60]">{tpl.category}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -342,10 +350,20 @@ export function AdminDashboardPage() {
               className="flex items-center justify-between rounded-2xl border border-[#E5D7C6] bg-white p-4 text-xs"
             >
               <div>
-                <p className="font-semibold text-[#2C1E21]">{trk.title}</p>
-                <p className="text-[#6E5D60]">
-                  {trk.artist} · {trk.is_premium ? 'Plus' : 'Free'}
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-semibold text-[#2C1E21]">{trk.title}</p>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      trk.is_premium
+                        ? 'bg-[#C59B48]/20 text-[#8C6821]'
+                        : 'bg-stone-100 text-[#5C4B4E]'
+                    }`}
+                  >
+                    {trk.is_premium && <Crown className="h-2.5 w-2.5 text-[#C59B48]" />}
+                    {trk.is_premium ? 'Premium' : 'Free'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[#6E5D60]">{trk.artist}</p>
               </div>
               <button
                 type="button"

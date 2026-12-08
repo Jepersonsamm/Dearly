@@ -579,7 +579,7 @@ export function LetterEditorPage() {
 
               {/* Template Theme Pills */}
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                {templates.slice(0, 6).map((tpl) => {
+                {templates.map((tpl) => {
                   const selected = templateId === tpl.id;
                   const locked = tpl.is_premium && !limits.premium_templates;
                   return (
@@ -600,7 +600,20 @@ export function LetterEditorPage() {
                         />
                         <span className="truncate">{tpl.name}</span>
                       </span>
-                      {locked && <Lock className="h-3 w-3 shrink-0 text-[#B59247]" />}
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          tpl.is_premium
+                            ? 'bg-[#C59B48]/20 text-[#8C6821]'
+                            : 'bg-stone-100 text-[#5C4B4E]'
+                        }`}
+                      >
+                        {locked ? (
+                          <Lock className="h-2.5 w-2.5" />
+                        ) : tpl.is_premium ? (
+                          <Crown className="h-2.5 w-2.5" />
+                        ) : null}
+                        {tpl.is_premium ? 'Premium' : 'Free'}
+                      </span>
                     </button>
                   );
                 })}
@@ -1108,12 +1121,16 @@ export function LetterEditorPage() {
                             >
                               <div className="flex items-center gap-1.5">
                                 <p className="font-semibold text-[#261B1E]">{trk.title}</p>
-                                {trk.is_premium && (
-                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#8C6821]">
-                                    <Crown className="h-2.5 w-2.5" />
-                                    Plus
-                                  </span>
-                                )}
+                                <span
+                                  className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    trk.is_premium
+                                      ? 'bg-[#C59B48]/20 text-[#8C6821]'
+                                      : 'bg-stone-100 text-[#5C4B4E]'
+                                  }`}
+                                >
+                                  {trk.is_premium && <Crown className="h-2.5 w-2.5" />}
+                                  {trk.is_premium ? 'Premium' : 'Free'}
+                                </span>
                               </div>
                               <p className="text-[11px] text-[#6E5D60]">{trk.artist}</p>
                             </button>
