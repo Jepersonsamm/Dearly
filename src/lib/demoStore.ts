@@ -981,6 +981,12 @@ export const demoStore = {
     saveDb(db);
   },
 
+  async adminDeleteTemplate(id: string) {
+    const db = await getDb();
+    db.templates = db.templates.filter((x) => x.id !== id);
+    saveDb(db);
+  },
+
   async adminToggleMusic(id: string, is_active: boolean) {
     const db = await getDb();
     const m = db.musicTracks.find((x) => x.id === id);

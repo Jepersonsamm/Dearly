@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Ban, CheckCircle2, CreditCard, Music, Palette, Plus, Shield, Users } from 'lucide-react';
+import { Ban, CheckCircle2, CreditCard, Music, Palette, Plus, Shield, Trash2, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -17,29 +17,68 @@ export function AdminDashboardPage() {
   const [newTplDesc, setNewTplDesc] = useState('');
   const [newTplCategory, setNewTplCategory] = useState('romantic');
   const [newTplPremium, setNewTplPremium] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busyTemplateId, setBusyTemplateId] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['adminOverview'],
     queryFn: () => api.adminGetOverview(),
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['adminOverview'] });
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['adminOverview'] }),
+      queryClient.invalidateQueries({ queryKey: ['templates'] }),
+    ]);
+  };
 
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTplName.trim()) return;
-    await api.adminCreateTemplate({
-      name: newTplName.trim(),
-      description: newTplDesc.trim() || 'Template surat Dearly',
-      category: newTplCategory,
-      thumbnail_path: null,
-      design_config: DEFAULT_DESIGN_CONFIG,
-      is_premium: newTplPremium,
-      is_active: true,
-    });
-    setNewTplName('');
-    setNewTplDesc('');
-    refresh();
+    setActionError(null);
+    try {
+      await api.adminCreateTemplate({
+        name: newTplName.trim(),
+        description: newTplDesc.trim() || 'Template surat Dearly',
+        category: newTplCategory,
+        thumbnail_path: null,
+        design_config: DEFAULT_DESIGN_CONFIG,
+        is_premium: newTplPremium,
+        is_active: true,
+      });
+      setNewTplName('');
+      setNewTplDesc('');
+      await refresh();
+    } catch (err) {
+      setActionError((err as Error).message);
+    }
+  };
+
+  const handleToggleTemplate = async (id: string, nextActive: boolean) => {
+    setActionError(null);
+    setBusyTemplateId(id);
+    try {
+      await api.adminToggleTemplate(id, nextActive);
+      await refresh();
+    } catch (err) {
+      setActionError((err as Error).message);
+    } finally {
+      setBusyTemplateId(null);
+    }
+  };
+
+  const handleDeleteTemplate = async (id: string, name: string) => {
+    if (!window.confirm(`Hapus template "${name}" secara permanen?`)) return;
+    setActionError(null);
+    setBusyTemplateId(id);
+    try {
+      await api.adminDeleteTemplate(id);
+      await refresh();
+    } catch (err) {
+      setActionError((err as Error).message);
+    } finally {
+      setBusyTemplateId(null);
+    }
   };
 
   if (isLoading || !data) {
@@ -181,6 +220,12 @@ export function AdminDashboardPage() {
 
       {tab === 'templates' && (
         <div className="mt-6 space-y-6">
+          {actionError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              {actionError}
+            </div>
+          )}
+
           <form
             onSubmit={handleCreateTemplate}
             className="grid gap-3 rounded-2xl border border-[#E5D7C6] bg-white p-5 sm:grid-cols-4"
@@ -228,33 +273,63 @@ export function AdminDashboardPage() {
           </form>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {data.templates.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="flex items-center justify-between rounded-2xl border border-[#E5D7C6] bg-white p-4 text-xs"
-              >
-                <div>
-                  <p className="font-serif text-base font-bold">{tpl.name}</p>
-                  <p className="text-[#6E5D60]">
-                    {tpl.category} · {tpl.is_premium ? 'Plus' : 'Free'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await api.adminToggleTemplate(tpl.id, !tpl.is_active);
-                    refresh();
-                  }}
-                  className={`rounded-full px-3 py-1 font-semibold ${
-                    tpl.is_active
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-stone-100 text-stone-600'
-                  }`}
+            {data.templates.map((tpl) => {
+              const isBusy = busyTemplateId === tpl.id;
+              return (
+                <div
+                  key={tpl.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5D7C6] bg-white p-4 text-xs"
                 >
-                  {tpl.is_active ? 'Aktif' : 'Nonaktif'}
-                </button>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-serif text-base font-bold text-[#2C1E21]">{tpl.name}</p>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                          tpl.is_active
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-stone-100 text-stone-600'
+                        }`}
+                      >
+                        {tpl.is_active ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </div>
+                    <p className="text-[#6E5D60]">
+                      {tpl.category} · {tpl.is_premium ? 'Plus' : 'Free'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleToggleTemplate(tpl.id, !tpl.is_active)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-semibold transition disabled:opacity-50 ${
+                        tpl.is_active
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {tpl.is_active ? (
+                        <>
+                          <Ban className="h-3 w-3" /> Nonaktifkan
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3 w-3" /> Aktifkan
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleDeleteTemplate(tpl.id, tpl.name)}
+                      className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3" /> Hapus
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

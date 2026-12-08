@@ -552,11 +552,11 @@ export const api = {
     if (!supabase) return demoStore.adminGetOverview();
     const [profiles, templates, musicTracks, letters, payments, subscriptions, plans] =
       await Promise.all([
-        supabase.from('profiles').select('*'),
-        supabase.from('letter_templates').select('*'),
-        supabase.from('music_tracks').select('*'),
-        supabase.from('letters').select('*'),
-        supabase.from('payments').select('*'),
+        supabase.from('profiles').select('*').order('created_at', { ascending: false }),
+        supabase.from('letter_templates').select('*').order('created_at', { ascending: true }),
+        supabase.from('music_tracks').select('*').order('created_at', { ascending: true }),
+        supabase.from('letters').select('*').order('created_at', { ascending: false }),
+        supabase.from('payments').select('*').order('created_at', { ascending: false }),
         supabase.from('subscriptions').select('*'),
         supabase.from('subscription_plans').select('*'),
       ]);
@@ -573,24 +573,34 @@ export const api = {
 
   async adminToggleTemplate(id: string, is_active: boolean) {
     if (!supabase) return demoStore.adminToggleTemplate(id, is_active);
-    await supabase.from('letter_templates').update({ is_active }).eq('id', id);
+    const { error } = await supabase.from('letter_templates').update({ is_active }).eq('id', id);
+    if (error) throw new Error(error.message);
   },
 
   async adminCreateTemplate(tpl: Omit<LetterTemplate, 'id' | 'created_at'>) {
     if (!supabase) return demoStore.adminCreateTemplate(tpl);
-    await supabase.from('letter_templates').insert(tpl);
+    const { error } = await supabase.from('letter_templates').insert(tpl);
+    if (error) throw new Error(error.message);
+  },
+
+  async adminDeleteTemplate(id: string) {
+    if (!supabase) return demoStore.adminDeleteTemplate(id);
+    const { error } = await supabase.from('letter_templates').delete().eq('id', id);
+    if (error) throw new Error(error.message);
   },
 
   async adminToggleMusic(id: string, is_active: boolean) {
     if (!supabase) return demoStore.adminToggleMusic(id, is_active);
-    await supabase.from('music_tracks').update({ is_active }).eq('id', id);
+    const { error } = await supabase.from('music_tracks').update({ is_active }).eq('id', id);
+    if (error) throw new Error(error.message);
   },
 
   async adminDisableLetter(id: string, is_active: boolean) {
     if (!supabase) return demoStore.adminDisableLetter(id, is_active);
-    await supabase
+    const { error } = await supabase
       .from('letters')
       .update({ is_active, status: is_active ? 'published' : 'disabled' })
       .eq('id', id);
+    if (error) throw new Error(error.message);
   },
 };
