@@ -7,6 +7,7 @@ import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatDate } from '@/lib/utils';
+import { encodeUrlParam } from '@/lib/urlParam';
 
 export function DashboardPage() {
   const { t, i18n } = useTranslation();
@@ -138,7 +139,7 @@ export function DashboardPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2.5">
                         <Link
-                          to={`/letters/${letter.id}/edit`}
+                          to={`/letters/${encodeUrlParam(letter.id)}/edit`}
                           className="truncate font-serif text-lg font-semibold text-[#2C1E21] hover:text-[#8B2E46]"
                         >
                           {letter.title}
@@ -163,7 +164,7 @@ export function DashboardPage() {
                         <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
                       </button>
                       <Link
-                        to={`/letters/${letter.id}/edit`}
+                        to={`/letters/${encodeUrlParam(letter.id)}/edit`}
                         className="rounded-full border border-[#DFD3C3] px-3.5 py-1.5 text-xs font-semibold text-[#2C1E21] hover:border-[#8B2E46] hover:text-[#8B2E46]"
                       >
                         {t('letters.edit')}
@@ -190,7 +191,7 @@ export function DashboardPage() {
                 {favoriteLetters.map((l) => (
                   <Link
                     key={l.id}
-                    to={`/letters/${l.id}/edit`}
+                    to={`/letters/${encodeUrlParam(l.id)}/edit`}
                     className="block rounded-xl border border-[#EAE0D2] bg-white p-3 hover:border-[#8B2E46]/40"
                   >
                     <p className="font-serif text-sm font-semibold text-[#2C1E21]">{l.title}</p>

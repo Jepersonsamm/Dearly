@@ -65,6 +65,8 @@
     "passwordMismatch": "Konfirmasi password tidak cocok.",
     "passwordUpdated": "Password berhasil diperbarui! Mengalihkan ke halaman masuk...",
     "passwordResetLoginHint": "Password berhasil diperbarui. Silakan masuk dengan password baru Anda.",
+    "loginSuccessToast": "Berhasil masuk! Selamat datang kembali, {{name}}.",
+    "logoutSuccessToast": "Anda berhasil keluar dari akun.",
     "verifyingResetLink": "Memverifikasi tautan reset password...",
     "invalidResetLink": "Tautan reset password tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru di halaman masuk.",
     "backToLogin": "Kembali ke Halaman Masuk"

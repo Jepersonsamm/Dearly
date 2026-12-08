@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Crown, Eye, Lock, Mail, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
+import { encodeUrlParam } from '@/lib/urlParam';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { CornerOrnaments, PaperGrainOverlay } from '@/components/shared/StationeryDecor';
@@ -28,7 +29,7 @@ export function TemplatesPage() {
       navigate('/pricing');
       return;
     }
-    navigate(`/letters/create?templateId=${templateId}`);
+    navigate(`/letters/create?templateId=${encodeUrlParam(templateId)}`);
   };
 
   const shortFontLabel = (font: string) => {
@@ -72,7 +73,7 @@ export function TemplatesPage() {
               >
                 {/* Top Envelope Swatch Area (Click to Preview) */}
                 <Link
-                  to={`/templates/${tpl.id}/preview`}
+                  to={`/templates/${encodeUrlParam(tpl.id)}/preview`}
                   className="group relative flex h-52 items-center justify-center overflow-hidden px-6 py-7"
                   style={{
                     backgroundColor: tpl.design_config.envelopeColor,
@@ -199,7 +200,7 @@ export function TemplatesPage() {
 
                   <div className="mt-6 flex items-center gap-2">
                     <Link
-                      to={`/templates/${tpl.id}/preview`}
+                      to={`/templates/${encodeUrlParam(tpl.id)}/preview`}
                       className="inline-flex items-center justify-center rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-2.5 text-xs font-semibold text-[#5A4A4E] transition hover:border-[#7A2840] hover:text-[#7A2840]"
                     >
                       {t('templates.previewShort')}

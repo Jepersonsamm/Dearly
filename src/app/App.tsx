@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { Navbar } from '@/components/layout/Navbar';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
+import { ToastViewport } from '@/components/shared/ToastViewport';
 
 function lazyPage<T extends Record<string, unknown>>(
   loader: () => Promise<T>,
@@ -84,6 +85,7 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#2C1E21]">
       <Navbar />
+      <ToastViewport />
       <main>
         <Suspense fallback={<PageLoader />}>
           <Routes>

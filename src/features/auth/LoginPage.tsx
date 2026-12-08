@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { useToastStore } from '@/hooks/useToastStore';
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -20,6 +21,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const setProfile = useAuthStore((s) => s.setProfile);
+  const showToast = useToastStore((s) => s.showToast);
   const [error, setError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
   const passwordResetSuccess = Boolean(
@@ -40,6 +42,13 @@ export function LoginPage() {
     try {
       const profile = await api.signIn(values.email, values.password);
       setProfile(profile);
+      showToast(
+        t('auth.loginSuccessToast', {
+          name: profile.display_name || profile.email || 'Writer',
+          defaultValue: `Berhasil masuk! Selamat datang kembali, ${profile.display_name || 'Writer'}.`,
+        }),
+        'success'
+      );
       navigate('/dashboard');
     } catch (err) {
       setError((err as Error).message);
@@ -51,6 +60,13 @@ export function LoginPage() {
     try {
       const profile = await api.signIn(email, password);
       setProfile(profile);
+      showToast(
+        t('auth.loginSuccessToast', {
+          name: profile.display_name || profile.email || 'Writer',
+          defaultValue: `Berhasil masuk! Selamat datang kembali, ${profile.display_name || 'Writer'}.`,
+        }),
+        'success'
+      );
       navigate(profile.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
       setError((err as Error).message);

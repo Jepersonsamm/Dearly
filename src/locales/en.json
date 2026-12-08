@@ -65,6 +65,8 @@
     "passwordMismatch": "Passwords do not match.",
     "passwordUpdated": "Password updated successfully! Redirecting to sign in...",
     "passwordResetLoginHint": "Your password has been updated. Please sign in with your new password.",
+    "loginSuccessToast": "Signed in successfully! Welcome back, {{name}}.",
+    "logoutSuccessToast": "You have signed out successfully.",
     "verifyingResetLink": "Verifying password reset link...",
     "invalidResetLink": "This password reset link is invalid or has expired. Please request a new one on the sign-in page.",
     "backToLogin": "Back to Sign In"

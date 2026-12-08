@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Mail } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { useToastStore } from '@/hooks/useToastStore';
 
 const registerSchema = z.object({
   displayName: z.string().min(2),
@@ -20,6 +21,7 @@ export function RegisterPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const setProfile = useAuthStore((s) => s.setProfile);
+  const showToast = useToastStore((s) => s.showToast);
   const [error, setError] = useState<string | null>(null);
 
   const {
@@ -36,6 +38,13 @@ export function RegisterPage() {
       const lang = i18n.language === 'en' ? 'en' : 'id';
       const profile = await api.signUp(values.email, values.password, values.displayName, lang);
       setProfile(profile);
+      showToast(
+        t('auth.loginSuccessToast', {
+          name: profile.display_name || values.displayName,
+          defaultValue: `Berhasil masuk! Selamat datang, ${profile.display_name || values.displayName}.`,
+        }),
+        'success'
+      );
       navigate('/dashboard');
     } catch (err) {
       setError((err as Error).message);

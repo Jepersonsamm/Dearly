@@ -27,6 +27,7 @@ import {
 import { api } from '@/lib/api';
 import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { sanitizeLetterHtml, stripHtml } from '@/lib/sanitize';
+import { decodeUrlParam, encodeUrlParam } from '@/lib/urlParam';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -58,7 +59,8 @@ type ComposeTab = 'compose' | 'media' | 'share';
 const SEAL_SWATCHES = ['#8B2E46', '#C59B48', '#4E6557', '#D6A5AC'];
 
 export function LetterEditorPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id: rawId } = useParams<{ id: string }>();
+  const id = rawId ? decodeUrlParam(rawId) ?? undefined : undefined;
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
@@ -145,6 +147,10 @@ export function LetterEditorPage() {
   // Load existing letter or template seed
   useEffect(() => {
     if (!profile) return;
+    if (rawId && !id) {
+      navigate('/letters', { replace: true });
+      return;
+    }
     isLoadedRef.current = false;
 
     if (id) {
@@ -192,7 +198,7 @@ export function LetterEditorPage() {
         }
       );
     } else {
-      const tplParam = searchParams.get('templateId');
+      const tplParam = decodeUrlParam(searchParams.get('templateId'));
       const matchedTpl = tplParam
         ? templates.find((x) => x.id === tplParam)
         : templates.find((x) => !x.is_premium);
@@ -232,7 +238,7 @@ export function LetterEditorPage() {
     });
     setLetterId(created.id);
     setLetterRecord(created);
-    navigate(`/letters/${created.id}/edit`, { replace: true });
+    navigate(`/letters/${encodeUrlParam(created.id)}/edit`, { replace: true });
     return created.id;
   };
 

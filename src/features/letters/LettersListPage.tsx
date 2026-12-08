@@ -24,6 +24,7 @@ import { QrCodeModal } from '@/components/shared/QrCodeModal';
 import { LetterActivityModal } from '@/components/shared/LetterActivityModal';
 import { Letter, LetterStatus } from '@/types';
 import { formatDate } from '@/lib/utils';
+import { encodeUrlParam } from '@/lib/urlParam';
 
 const STATUSES: Array<LetterStatus | 'all'> = [
   'all',
@@ -182,7 +183,7 @@ export function LettersListPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <Link
-                      to={`/letters/${letter.id}/edit`}
+                      to={`/letters/${encodeUrlParam(letter.id)}/edit`}
                       className="font-serif text-xl font-semibold text-[#2C1E21] hover:text-[#8B2E46]"
                     >
                       {letter.title}
@@ -260,7 +261,7 @@ export function LettersListPage() {
                   )}
 
                   <Link
-                    to={`/letters/${letter.id}/edit`}
+                    to={`/letters/${encodeUrlParam(letter.id)}/edit`}
                     className="rounded-full bg-[#8B2E46] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#6D2135]"
                   >
                     {t('letters.edit')}

@@ -3,12 +3,14 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Globe, LogOut, Mail, Menu, PenLine, Shield, User, X } from 'lucide-react';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { useToastStore } from '@/hooks/useToastStore';
 import { setAppLanguage } from '@/lib/i18n';
 import { api } from '@/lib/api';
 
 export function Navbar() {
   const { t, i18n } = useTranslation();
   const { profile, signOut } = useAuthStore();
+  const showToast = useToastStore((s) => s.showToast);
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -23,6 +25,12 @@ export function Navbar() {
   const handleSignOut = async () => {
     await signOut();
     setMobileOpen(false);
+    showToast(
+      t('auth.logoutSuccessToast', {
+        defaultValue: 'Anda berhasil keluar dari akun.',
+      }),
+      'info'
+    );
     navigate('/');
   };
 

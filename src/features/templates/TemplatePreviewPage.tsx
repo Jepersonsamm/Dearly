@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Crown, Heart, Lock, PenLine } from 'lucide-react';
 import { api } from '@/lib/api';
+import { decodeUrlParam, encodeUrlParam } from '@/lib/urlParam';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import {
@@ -30,7 +31,8 @@ const SEAL_COLOR_LABELS: Record<string, string> = {
 };
 
 export function TemplatePreviewPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id: rawId } = useParams<{ id: string }>();
+  const id = decodeUrlParam(rawId);
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { profile, subscription } = useAuthStore();
@@ -54,7 +56,7 @@ export function TemplatePreviewPage() {
       navigate('/pricing');
       return;
     }
-    navigate(`/letters/create?templateId=${template.id}`);
+    navigate(`/letters/create?templateId=${encodeUrlParam(template.id)}`);
   };
 
   if (isLoading) {
