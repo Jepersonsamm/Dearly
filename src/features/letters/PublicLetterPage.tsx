@@ -54,6 +54,8 @@ export function PublicLetterPage() {
       const msg = (err as Error).message;
       if (msg === 'invalid_password') {
         setUnlockError(t('recipient.wrongPassword'));
+      } else if (msg === 'too_many_attempts') {
+        setUnlockError(t('recipient.tooManyAttempts'));
       } else {
         setErrorCode(msg);
       }

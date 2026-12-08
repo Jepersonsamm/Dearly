@@ -22,7 +22,7 @@ import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatCurrencyIDR, formatDate } from '@/lib/utils';
-import { MusicTrack } from '@/types';
+import { LetterTemplate, MusicTrack } from '@/types';
 
 const BUILTIN_MUSIC_PRESETS = [
   { value: 'builtin/piano-rain', label: 'Synth: Piano Hujan Lembut' },
@@ -37,10 +37,12 @@ export function AdminDashboardPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<AdminTab>('overview');
+  const [editingTemplate, setEditingTemplate] = useState<LetterTemplate | null>(null);
   const [newTplName, setNewTplName] = useState('');
   const [newTplDesc, setNewTplDesc] = useState('');
   const [newTplCategory, setNewTplCategory] = useState('romantic');
   const [newTplPremium, setNewTplPremium] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyTemplateId, setBusyTemplateId] = useState<string | null>(null);
 
@@ -79,25 +81,53 @@ export function AdminDashboardPage() {
     ]);
   };
 
-  const handleCreateTemplate = async (e: React.FormEvent) => {
+  const resetTemplateForm = () => {
+    setEditingTemplate(null);
+    setNewTplName('');
+    setNewTplDesc('');
+    setNewTplCategory('romantic');
+    setNewTplPremium(false);
+  };
+
+  const startEditTemplate = (tpl: LetterTemplate) => {
+    setActionError(null);
+    setEditingTemplate(tpl);
+    setNewTplName(tpl.name);
+    setNewTplDesc(tpl.description || '');
+    setNewTplCategory(tpl.category || 'romantic');
+    setNewTplPremium(Boolean(tpl.is_premium));
+  };
+
+  const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTplName.trim()) return;
     setActionError(null);
+    setSavingTemplate(true);
     try {
-      await api.adminCreateTemplate({
-        name: newTplName.trim(),
-        description: newTplDesc.trim() || 'Template surat Dearly',
-        category: newTplCategory,
-        thumbnail_path: null,
-        design_config: DEFAULT_DESIGN_CONFIG,
-        is_premium: newTplPremium,
-        is_active: true,
-      });
-      setNewTplName('');
-      setNewTplDesc('');
+      if (editingTemplate) {
+        await api.adminUpdateTemplate(editingTemplate.id, {
+          name: newTplName.trim(),
+          description: newTplDesc.trim() || 'Template surat Dearly',
+          category: newTplCategory,
+          is_premium: newTplPremium,
+        });
+      } else {
+        await api.adminCreateTemplate({
+          name: newTplName.trim(),
+          description: newTplDesc.trim() || 'Template surat Dearly',
+          category: newTplCategory,
+          thumbnail_path: null,
+          design_config: DEFAULT_DESIGN_CONFIG,
+          is_premium: newTplPremium,
+          is_active: true,
+        });
+      }
+      resetTemplateForm();
       await refresh();
     } catch (err) {
       setActionError((err as Error).message);
+    } finally {
+      setSavingTemplate(false);
     }
   };
 
@@ -452,49 +482,74 @@ export function AdminDashboardPage() {
           )}
 
           <form
-            onSubmit={handleCreateTemplate}
-            className="grid gap-3 rounded-2xl border border-[#E5D7C6] bg-white p-5 sm:grid-cols-4"
+            onSubmit={handleSaveTemplate}
+            className="space-y-3 rounded-2xl border border-[#E5D7C6] bg-white p-5"
           >
-            <input
-              type="text"
-              value={newTplName}
-              onChange={(e) => setNewTplName(e.target.value)}
-              placeholder="Nama template baru"
-              className="rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs"
-            />
-            <input
-              type="text"
-              value={newTplDesc}
-              onChange={(e) => setNewTplDesc(e.target.value)}
-              placeholder="Deskripsi singkat"
-              className="rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs"
-            />
-            <div className="flex items-center gap-3">
-              <select
-                value={newTplCategory}
-                onChange={(e) => setNewTplCategory(e.target.value)}
-                className="rounded-xl border border-[#DFD3C3] bg-white px-2.5 py-2 text-xs"
-              >
-                <option value="romantic">Romantic</option>
-                <option value="friendship">Friendship</option>
-                <option value="family">Family</option>
-                <option value="anniversary">Anniversary</option>
-              </select>
-              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2C1E21]">
-                <input
-                  type="checkbox"
-                  checked={newTplPremium}
-                  onChange={(e) => setNewTplPremium(e.target.checked)}
-                />
-                Premium (Plus)
-              </label>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-[#2C1E21]">
+                {editingTemplate ? `Edit Template: ${editingTemplate.name}` : 'Tambah Template Baru'}
+              </p>
+              {editingTemplate && (
+                <button
+                  type="button"
+                  onClick={resetTemplateForm}
+                  className="text-xs font-semibold text-[#6E5D60] hover:text-[#8B2E46]"
+                >
+                  Batal Edit
+                </button>
+              )}
             </div>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#8B2E46] px-4 py-2 text-xs font-semibold text-white"
-            >
-              <Plus className="h-3.5 w-3.5" /> Tambah Template
-            </button>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <input
+                type="text"
+                value={newTplName}
+                onChange={(e) => setNewTplName(e.target.value)}
+                placeholder="Nama template"
+                className="rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={newTplDesc}
+                onChange={(e) => setNewTplDesc(e.target.value)}
+                placeholder="Deskripsi singkat"
+                className="rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs"
+              />
+              <div className="flex items-center gap-3">
+                <select
+                  value={newTplCategory}
+                  onChange={(e) => setNewTplCategory(e.target.value)}
+                  className="rounded-xl border border-[#DFD3C3] bg-white px-2.5 py-2 text-xs"
+                >
+                  <option value="romantic">Romantic</option>
+                  <option value="friendship">Friendship</option>
+                  <option value="family">Family</option>
+                  <option value="anniversary">Anniversary</option>
+                </select>
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2C1E21]">
+                  <input
+                    type="checkbox"
+                    checked={newTplPremium}
+                    onChange={(e) => setNewTplPremium(e.target.checked)}
+                  />
+                  Premium (Plus)
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={savingTemplate}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#8B2E46] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {editingTemplate ? (
+                  <>
+                    <Pencil className="h-3.5 w-3.5" /> {savingTemplate ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" /> {savingTemplate ? 'Menyimpan...' : 'Tambah Template'}
+                  </>
+                )}
+              </button>
+            </div>
           </form>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -531,6 +586,14 @@ export function AdminDashboardPage() {
                     <p className="mt-0.5 capitalize text-[#6E5D60]">{tpl.category}</p>
                   </div>
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => startEditTemplate(tpl)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] bg-white px-3 py-1 font-semibold text-[#2C1E21] transition hover:border-[#8B2E46] hover:text-[#8B2E46] disabled:opacity-50"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
                     <button
                       type="button"
                       disabled={isBusy}

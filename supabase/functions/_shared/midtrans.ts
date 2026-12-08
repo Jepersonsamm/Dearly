@@ -80,13 +80,28 @@ export async function syncPaymentAndSubscription(
 
     if (!plan) throw new Error('Premium plan not found');
 
+    // Preserve remaining days if user renews before current active subscription expires
+    const { data: currentActive } = await adminClient
+      .from('subscriptions')
+      .select('id, ends_at')
+      .eq('user_id', existingPayment.user_id)
+      .eq('status', 'active')
+      .order('ends_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const currentEndsAtMs = currentActive?.ends_at
+      ? new Date(currentActive.ends_at).getTime()
+      : 0;
+    const baseMs = currentEndsAtMs > now.getTime() ? currentEndsAtMs : now.getTime();
+    const endsAt = new Date(baseMs + 30 * 24 * 60 * 60 * 1000);
+
     await adminClient
       .from('subscriptions')
       .update({ status: 'canceled' })
       .eq('user_id', existingPayment.user_id)
       .eq('status', 'active');
 
-    const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     const { data: sub, error: subErr } = await adminClient
       .from('subscriptions')
       .insert({
@@ -105,13 +120,26 @@ export async function syncPaymentAndSubscription(
     subscriptionId = sub.id;
   }
 
+  // Revoke linked active subscription if payment is refunded
+  if (mappedStatus === 'refunded' && subscriptionId) {
+    await adminClient
+      .from('subscriptions')
+      .update({ status: 'canceled', ends_at: now.toISOString() })
+      .eq('id', subscriptionId)
+      .eq('status', 'active');
+  }
+
+  const paymentUpdate: Record<string, unknown> = {
+    status: mappedStatus,
+    subscription_id: subscriptionId,
+  };
+  if (mappedStatus === 'paid') {
+    paymentUpdate.paid_at = now.toISOString();
+  }
+
   const { error: payUpdateErr } = await adminClient
     .from('payments')
-    .update({
-      status: mappedStatus,
-      subscription_id: subscriptionId,
-      paid_at: mappedStatus === 'paid' ? now.toISOString() : null,
-    })
+    .update(paymentUpdate)
     .eq('id', existingPayment.id);
 
   if (payUpdateErr) throw new Error(payUpdateErr.message);

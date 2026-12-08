@@ -157,6 +157,7 @@
     "passwordPlaceholder": "Enter letter password",
     "unlockBtn": "Unlock Letter",
     "wrongPassword": "Incorrect password. Please try again.",
+    "tooManyAttempts": "Too many failed attempts. Please wait 15 minutes and try again.",
     "tapEnvelope": "Tap the wax seal to open the envelope",
     "openWithoutAnim": "Open directly without animation",
     "dear": "Dear",

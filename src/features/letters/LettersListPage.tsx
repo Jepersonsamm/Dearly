@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import {
   Archive,
   Ban,
+  Check,
+  Copy,
   Crown,
   ExternalLink,
   Heart,
@@ -37,6 +39,7 @@ export function LettersListPage() {
   const isPlus = isPlusSubscription(subscription);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<LetterStatus | 'all'>('all');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const { data: letters = [], isLoading } = useQuery({
     queryKey: ['letters', profile?.id],
@@ -84,6 +87,17 @@ export function LettersListPage() {
     if (!profile) return;
     await api.toggleFavorite(profile.id, id);
     queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+  };
+
+  const handleCopyShareLink = async (letterId: string, token: string) => {
+    const url = `${window.location.origin}/letter/${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(letterId);
+      setTimeout(() => setCopiedId((prev) => (prev === letterId ? null : prev)), 2000);
+    } catch {
+      window.prompt('Salin tautan surat:', url);
+    }
   };
 
   const lang = i18n.language === 'en' ? 'en' : 'id';
@@ -187,6 +201,27 @@ export function LettersListPage() {
                   >
                     <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
                   </button>
+
+                  {letter.last_share_token &&
+                    (letter.status === 'published' || letter.status === 'scheduled') && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyShareLink(letter.id, letter.last_share_token!)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1.5 text-xs font-semibold text-[#8B2E46] hover:border-[#8B2E46]"
+                      >
+                        {copiedId === letter.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            {t('editor.copied')}
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            {t('editor.copyLink')}
+                          </>
+                        )}
+                      </button>
+                    )}
 
                   {letter.last_share_token && letter.status === 'published' && (
                     <Link

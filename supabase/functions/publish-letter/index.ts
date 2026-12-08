@@ -63,6 +63,7 @@ Deno.serve(async (req) => {
 
     const updatePayload: Record<string, unknown> = {
       share_token_hash: shareTokenHash,
+      last_share_token: rawToken,
       password_hash: passwordHash,
       expires_at: expiresAt || null,
       max_views: typeof maxViews === 'number' && maxViews > 0 ? maxViews : null,
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
       .from('letters')
       .update(updatePayload)
       .eq('id', letterId)
-      .select('id, status, published_at, scheduled_at, expires_at, max_views')
+      .select('id, status, published_at, scheduled_at, expires_at, max_views, last_share_token')
       .single();
 
     if (updateErr) return jsonResponse({ error: updateErr.message }, 500);

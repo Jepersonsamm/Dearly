@@ -25,6 +25,15 @@ function fileToDataUrl(file: File | Blob): Promise<string> {
   });
 }
 
+async function extractFunctionError(error: unknown): Promise<string> {
+  const errObj = error as { message?: string; context?: Response } | null;
+  if (errObj?.context && typeof errObj.context.json === 'function') {
+    const body = await errObj.context.json().catch(() => null);
+    if (body?.error && typeof body.error === 'string') return body.error;
+  }
+  return errObj?.message || 'Request failed';
+}
+
 export const api = {
   isDemoMode: !isSupabaseConfigured,
 
@@ -114,12 +123,7 @@ export const api = {
       body: {},
     });
     if (error) {
-      const ctx = (error as { context?: Response }).context;
-      if (ctx) {
-        const body = await ctx.json().catch(() => null);
-        if (body?.error) throw new Error(body.error);
-      }
-      throw new Error(error.message);
+      throw new Error(await extractFunctionError(error));
     }
     if ((data as { error?: string })?.error) {
       throw new Error((data as { error: string }).error);
@@ -236,6 +240,30 @@ export const api = {
 
   async deleteLetter(userId: string, letterId: string): Promise<void> {
     if (!supabase) return demoStore.deleteLetter(userId, letterId);
+
+    // Clean up associated storage files before deleting the letter row
+    const { data: mediaRows } = await supabase
+      .from('letter_media')
+      .select('media_type, storage_path')
+      .eq('letter_id', letterId);
+
+    if (mediaRows && mediaRows.length > 0) {
+      const imagePaths: string[] = [];
+      const audioPaths: string[] = [];
+      for (const row of mediaRows as Array<{ media_type: MediaType; storage_path: string }>) {
+        if (!row.storage_path) continue;
+        if (row.media_type === 'image') {
+          imagePaths.push(row.storage_path);
+        } else {
+          audioPaths.push(row.storage_path);
+        }
+      }
+      await Promise.allSettled([
+        imagePaths.length > 0 ? supabase.storage.from('letter-images').remove(imagePaths) : Promise.resolve(),
+        audioPaths.length > 0 ? supabase.storage.from('letter-audio').remove(audioPaths) : Promise.resolve(),
+      ]);
+    }
+
     const { error } = await supabase.from('letters').delete().eq('id', letterId).eq('user_id', userId);
     if (error) throw new Error(error.message);
   },
@@ -368,7 +396,7 @@ export const api = {
     const { data, error } = await supabase.functions.invoke('publish-letter', {
       body: params,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(await extractFunctionError(error));
     if ((data as { error?: string })?.error) {
       throw new Error((data as { error: string }).error);
     }
@@ -418,7 +446,7 @@ export const api = {
     const { data, error } = await supabase.functions.invoke('get-public-letter', {
       body: { token },
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(await extractFunctionError(error));
     if ((data as { error?: string })?.error) {
       throw new Error((data as { error: string }).error);
     }
@@ -430,7 +458,7 @@ export const api = {
     const { data, error } = await supabase.functions.invoke('unlock-letter', {
       body: { token, password },
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(await extractFunctionError(error));
     if ((data as { error?: string })?.error) {
       throw new Error((data as { error: string }).error);
     }
@@ -581,6 +609,21 @@ export const api = {
     if (!supabase) return demoStore.adminCreateTemplate(tpl);
     const { error } = await supabase.from('letter_templates').insert(tpl);
     if (error) throw new Error(error.message);
+  },
+
+  async adminUpdateTemplate(
+    id: string,
+    patch: Partial<Pick<LetterTemplate, 'name' | 'description' | 'category' | 'is_premium' | 'is_active'>>
+  ): Promise<LetterTemplate> {
+    if (!supabase) return demoStore.adminUpdateTemplate(id, patch);
+    const { data, error } = await supabase
+      .from('letter_templates')
+      .update(patch)
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as LetterTemplate;
   },
 
   async adminDeleteTemplate(id: string) {

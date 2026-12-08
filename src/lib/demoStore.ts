@@ -1001,6 +1001,18 @@ export const demoStore = {
     saveDb(db);
   },
 
+  async adminUpdateTemplate(
+    id: string,
+    patch: Partial<Pick<LetterTemplate, 'name' | 'description' | 'category' | 'is_premium' | 'is_active'>>
+  ) {
+    const db = await getDb();
+    const target = db.templates.find((x) => x.id === id);
+    if (!target) throw new Error('Template tidak ditemukan');
+    Object.assign(target, patch);
+    saveDb(db);
+    return target;
+  },
+
   async adminDeleteTemplate(id: string) {
     const db = await getDb();
     db.templates = db.templates.filter((x) => x.id !== id);

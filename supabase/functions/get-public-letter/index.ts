@@ -100,7 +100,9 @@ Deno.serve(async (req) => {
         .single();
       if (track) {
         let signedUrl: string | null = null;
-        if (!track.storage_path.startsWith('builtin/')) {
+        if (track.storage_path.startsWith('http://') || track.storage_path.startsWith('https://')) {
+          signedUrl = track.storage_path;
+        } else if (!track.storage_path.startsWith('builtin/')) {
           const { data: signed } = await adminClient.storage
             .from('music-library')
             .createSignedUrl(track.storage_path, 3600);
