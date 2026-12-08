@@ -589,6 +589,90 @@ export const api = {
     if (error) throw new Error(error.message);
   },
 
+  async adminUploadMusicFile(file: File): Promise<string> {
+    const allowedTypes = ['audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/wav'];
+    if (file.type && !allowedTypes.includes(file.type)) {
+      throw new Error('Format audio harus MP3, OGG, atau WAV.');
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      throw new Error('Ukuran file audio maksimal 20 MB.');
+    }
+    if (!supabase) {
+      return fileToDataUrl(file);
+    }
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'mp3';
+    const path = `tracks/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from('music-library').upload(path, file, {
+      contentType: file.type || 'audio/mpeg',
+      upsert: false,
+    });
+    if (error) throw new Error(error.message);
+    return path;
+  },
+
+  async adminRemoveMusicFile(storagePath: string): Promise<void> {
+    if (
+      !supabase ||
+      !storagePath ||
+      storagePath.startsWith('builtin/') ||
+      storagePath.startsWith('data:') ||
+      storagePath.startsWith('http')
+    ) {
+      return;
+    }
+    await supabase.storage.from('music-library').remove([storagePath]);
+  },
+
+  async getMusicPreviewUrl(storagePath: string): Promise<string | null> {
+    if (!storagePath || storagePath.startsWith('builtin/')) return null;
+    if (storagePath.startsWith('data:') || storagePath.startsWith('http')) {
+      return storagePath;
+    }
+    if (!supabase) return null;
+    const { data, error } = await supabase.storage
+      .from('music-library')
+      .createSignedUrl(storagePath, 3600);
+    if (error) throw new Error(error.message);
+    return data?.signedUrl ?? null;
+  },
+
+  async adminCreateMusic(track: Omit<MusicTrack, 'id' | 'created_at'>): Promise<MusicTrack> {
+    if (!supabase) return demoStore.adminCreateMusic(track);
+    const { data, error } = await supabase
+      .from('music_tracks')
+      .insert(track)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as MusicTrack;
+  },
+
+  async adminUpdateMusic(
+    id: string,
+    patch: Partial<
+      Pick<MusicTrack, 'title' | 'artist' | 'storage_path' | 'duration_seconds' | 'is_premium' | 'is_active'>
+    >
+  ): Promise<MusicTrack> {
+    if (!supabase) return demoStore.adminUpdateMusic(id, patch);
+    const { data, error } = await supabase
+      .from('music_tracks')
+      .update(patch)
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as MusicTrack;
+  },
+
+  async adminDeleteMusic(id: string, storagePath?: string): Promise<void> {
+    if (!supabase) return demoStore.adminDeleteMusic(id);
+    const { error } = await supabase.from('music_tracks').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    if (storagePath) {
+      await this.adminRemoveMusicFile(storagePath);
+    }
+  },
+
   async adminToggleMusic(id: string, is_active: boolean) {
     if (!supabase) return demoStore.adminToggleMusic(id, is_active);
     const { error } = await supabase.from('music_tracks').update({ is_active }).eq('id', id);

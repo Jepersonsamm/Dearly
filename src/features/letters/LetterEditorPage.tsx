@@ -103,6 +103,7 @@ export function LetterEditorPage() {
   const [legacyPlusLocked, setLegacyPlusLocked] = useState(false);
   const legacyPlusConfigRef = useRef<Partial<LetterDesignConfig> | null>(null);
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
+  const audioPreviewRef = useRef<HTMLAudioElement | null>(null);
   const isLoadedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
 
@@ -131,6 +132,7 @@ export function LetterEditorPage() {
   useEffect(() => {
     return () => {
       synthRef.current?.stop();
+      audioPreviewRef.current?.pause();
     };
   }, []);
 
@@ -414,16 +416,38 @@ export function LetterEditorPage() {
     }
   };
 
-  const toggleTrackPreview = (trackId: string, storagePath: string) => {
+  const stopAudioPreview = () => {
+    synthRef.current?.stop();
+    if (audioPreviewRef.current) {
+      audioPreviewRef.current.pause();
+      audioPreviewRef.current = null;
+    }
+    setPlayingTrackId(null);
+  };
+
+  const toggleTrackPreview = async (trackId: string, storagePath: string) => {
     if (playingTrackId === trackId) {
-      synthRef.current?.stop();
-      setPlayingTrackId(null);
+      stopAudioPreview();
       return;
     }
+    stopAudioPreview();
     if (storagePath.startsWith('builtin/')) {
       if (!synthRef.current) synthRef.current = new AmbientSynthPlayer();
       synthRef.current.start(storagePath, designConfig.musicVolume ?? 0.45);
       setPlayingTrackId(trackId);
+      return;
+    }
+    try {
+      const url = await api.getMusicPreviewUrl(storagePath);
+      if (!url) return;
+      const audio = new Audio(url);
+      audio.volume = designConfig.musicVolume ?? 0.45;
+      audio.onended = () => setPlayingTrackId(null);
+      audioPreviewRef.current = audio;
+      await audio.play();
+      setPlayingTrackId(trackId);
+    } catch (err) {
+      setMediaError((err as Error).message);
     }
   };
 
@@ -1081,8 +1105,7 @@ export function LetterEditorPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          synthRef.current?.stop();
-                          setPlayingTrackId(null);
+                          stopAudioPreview();
                           setMusicTrackId(null);
                         }}
                         className={`w-full rounded-xl border px-3 py-2 text-left ${

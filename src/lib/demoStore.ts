@@ -806,8 +806,18 @@ export const demoStore = {
     saveDb(db);
 
     const media = db.letterMedia.filter((m) => m.letter_id === letter.id);
-    const musicTrack = letter.music_track_id
+    const rawTrack = letter.music_track_id
       ? db.musicTracks.find((t) => t.id === letter.music_track_id) ?? null
+      : null;
+    const musicTrack = rawTrack
+      ? {
+          ...rawTrack,
+          signedUrl:
+            !rawTrack.storage_path.startsWith('builtin/') &&
+            (rawTrack.storage_path.startsWith('data:') || rawTrack.storage_path.startsWith('http'))
+              ? rawTrack.storage_path
+              : null,
+        }
       : null;
 
     return {
@@ -852,8 +862,18 @@ export const demoStore = {
     saveDb(db);
 
     const media = db.letterMedia.filter((m) => m.letter_id === letter.id);
-    const musicTrack = letter.music_track_id
+    const rawTrack = letter.music_track_id
       ? db.musicTracks.find((t) => t.id === letter.music_track_id) ?? null
+      : null;
+    const musicTrack = rawTrack
+      ? {
+          ...rawTrack,
+          signedUrl:
+            !rawTrack.storage_path.startsWith('builtin/') &&
+            (rawTrack.storage_path.startsWith('data:') || rawTrack.storage_path.startsWith('http'))
+              ? rawTrack.storage_path
+              : null,
+        }
       : null;
 
     return {
@@ -984,6 +1004,38 @@ export const demoStore = {
   async adminDeleteTemplate(id: string) {
     const db = await getDb();
     db.templates = db.templates.filter((x) => x.id !== id);
+    saveDb(db);
+  },
+
+  async adminCreateMusic(track: Omit<MusicTrack, 'id' | 'created_at'>): Promise<MusicTrack> {
+    const db = await getDb();
+    const created: MusicTrack = {
+      ...track,
+      id: `trk-${crypto.randomUUID()}`,
+      created_at: new Date().toISOString(),
+    };
+    db.musicTracks.push(created);
+    saveDb(db);
+    return created;
+  },
+
+  async adminUpdateMusic(
+    id: string,
+    patch: Partial<
+      Pick<MusicTrack, 'title' | 'artist' | 'storage_path' | 'duration_seconds' | 'is_premium' | 'is_active'>
+    >
+  ): Promise<MusicTrack> {
+    const db = await getDb();
+    const idx = db.musicTracks.findIndex((x) => x.id === id);
+    if (idx < 0) throw new Error('Track not found');
+    db.musicTracks[idx] = { ...db.musicTracks[idx], ...patch };
+    saveDb(db);
+    return db.musicTracks[idx];
+  },
+
+  async adminDeleteMusic(id: string) {
+    const db = await getDb();
+    db.musicTracks = db.musicTracks.filter((x) => x.id !== id);
     saveDb(db);
   },
 
