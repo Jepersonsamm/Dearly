@@ -60,6 +60,8 @@ export interface LetterDesignConfig {
   ornament: OrnamentType;
   animationEffect: AnimationEffect;
   signature: string;
+  signatureMode?: 'typed' | 'drawn';
+  signatureDataUrl?: string | null;
   dateLine?: string;
   salutation?: string;
   closingLine?: string;

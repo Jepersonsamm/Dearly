@@ -17,6 +17,7 @@ import {
   Mic,
   Minus,
   Music,
+  Pencil,
   Play,
   Plus,
   QrCode,
@@ -53,6 +54,7 @@ import { VoiceRecorder } from '../media/VoiceRecorder';
 import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { QrCodeModal } from '@/components/shared/QrCodeModal';
+import { SignaturePad } from '@/components/shared/SignaturePad';
 import {
   DateTimePreset,
   ModernDateTimePicker,
@@ -269,7 +271,16 @@ export function LetterEditorPage() {
           setContent(ltr.content);
           setTemplateId(ltr.template_id);
           setMusicTrackId(ltr.music_track_id);
-          const mergedDesign = { ...DEFAULT_DESIGN_CONFIG, ...ltr.design_config };
+          const mergedDesign: LetterDesignConfig = {
+            ...DEFAULT_DESIGN_CONFIG,
+            ...ltr.design_config,
+          };
+          if (
+            mergedDesign.closingLine &&
+            mergedDesign.signature === mergedDesign.closingLine
+          ) {
+            mergedDesign.signature = profile.display_name || '';
+          }
           const hasLegacyPlus = Boolean(
             ltr.design_config?.isPlusEdition ||
               ltr.design_config?.postscript?.trim() ||
@@ -313,9 +324,10 @@ export function LetterEditorPage() {
           setDesignConfig((prev) => ({
             ...prev,
             ...matchedTpl.design_config,
-            dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
+            dateLine: prev.dateLine || 'Jakarta, 9 Desember 2026',
             salutation: occasionSample.salutation,
             closingLine: matchedTpl.design_config.signature || occasionSample.closingLine,
+            signature: profile.display_name || occasionSample.signature,
             isPlusEdition: isPlus,
             showStamp: isPlus,
             showCorners: isPlus,
@@ -412,10 +424,13 @@ export function LetterEditorPage() {
     setDesignConfig((prev) => ({
       ...prev,
       ...tpl.design_config,
-      dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
+      dateLine: prev.dateLine || 'Jakarta, 9 Desember 2026',
       salutation: prev.salutation,
-      closingLine: prev.closingLine || tpl.design_config.signature,
-      signature: prev.signature || 'Ardian',
+      closingLine: tpl.design_config.signature || prev.closingLine || 'Dengan seluruh rindu dan kasih,',
+      signature:
+        !prev.signature || prev.signature.endsWith(',')
+          ? profile?.display_name || 'Ardian'
+          : prev.signature,
       isPlusEdition: isPlus ? true : (legacyPlusConfigRef.current?.isPlusEdition ?? false),
       showStamp: isPlus ? true : (legacyPlusConfigRef.current?.showStamp ?? false),
       showCorners: isPlus ? true : (legacyPlusConfigRef.current?.showCorners ?? false),
@@ -1364,7 +1379,7 @@ export function LetterEditorPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-3">
                     <div>
                       <label className="mb-1 block font-semibold text-[#261B1E]">
                         Kalimat Penutup
@@ -1379,19 +1394,76 @@ export function LetterEditorPage() {
                         className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                       />
                     </div>
+
                     <div>
-                      <label className="mb-1 block font-semibold text-[#261B1E]">
-                        Tanda Tangan
-                      </label>
-                      <input
-                        type="text"
-                        value={designConfig.signature}
-                        onChange={(e) =>
-                          setDesignConfig((prev) => ({ ...prev, signature: e.target.value }))
-                        }
-                        placeholder="Ardian"
-                        className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
-                      />
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <label className="font-semibold text-[#261B1E]">
+                          Tanda Tangan / Nama Pengirim
+                        </label>
+                        <div className="inline-flex rounded-full border border-[#DFD4C7] bg-[#FAF7F2] p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignConfig((prev) => ({ ...prev, signatureMode: 'typed' }))
+                            }
+                            className={`rounded-full px-3 py-0.5 font-semibold transition ${
+                              (designConfig.signatureMode ?? 'typed') === 'typed'
+                                ? 'bg-[#7A2840] text-white'
+                                : 'text-[#5A4A4E]'
+                            }`}
+                          >
+                            Ketik Nama
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignConfig((prev) => ({ ...prev, signatureMode: 'drawn' }))
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 font-semibold transition ${
+                              designConfig.signatureMode === 'drawn'
+                                ? 'bg-[#7A2840] text-white'
+                                : 'text-[#5A4A4E]'
+                            }`}
+                          >
+                            <Pencil className="h-2.5 w-2.5" />
+                            Gambar TTD
+                          </button>
+                        </div>
+                      </div>
+
+                      {designConfig.signatureMode === 'drawn' ? (
+                        <div className="space-y-2">
+                          <SignaturePad
+                            value={designConfig.signatureDataUrl}
+                            onChange={(dataUrl) =>
+                              setDesignConfig((prev) => ({
+                                ...prev,
+                                signatureMode: 'drawn',
+                                signatureDataUrl: dataUrl,
+                              }))
+                            }
+                          />
+                          <input
+                            type="text"
+                            value={designConfig.signature}
+                            onChange={(e) =>
+                              setDesignConfig((prev) => ({ ...prev, signature: e.target.value }))
+                            }
+                            placeholder="Nama pengirim di bawah tanda tangan (opsional)"
+                            className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-1.5 text-xs focus:border-[#7A2840] focus:outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          value={designConfig.signature}
+                          onChange={(e) =>
+                            setDesignConfig((prev) => ({ ...prev, signature: e.target.value }))
+                          }
+                          placeholder={profile?.display_name || 'Nama pengirim'}
+                          className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 font-['Caveat'] text-base focus:border-[#7A2840] focus:outline-none"
+                        />
+                      )}
                     </div>
                   </div>
 
@@ -2075,12 +2147,29 @@ export function LetterEditorPage() {
                       <p className="text-xs text-[#6E5D60]">
                         {designConfig.closingLine || 'Dengan seluruh rindu dan kasih,'}
                       </p>
-                      <p
-                        className="mt-1 text-xl italic text-[#7A2840]"
-                        style={{ fontFamily: designConfig.fontFamily }}
-                      >
-                        {designConfig.signature || 'Dearly'}
-                      </p>
+                      {designConfig.signatureMode === 'drawn' && designConfig.signatureDataUrl ? (
+                        <div className="mt-1 flex flex-col items-end">
+                          <img
+                            src={designConfig.signatureDataUrl}
+                            alt={designConfig.signature || 'Tanda tangan'}
+                            className="h-14 w-auto object-contain"
+                          />
+                          {designConfig.signature && (
+                            <p
+                              className="mt-0.5 text-sm italic text-[#7A2840]"
+                              style={{ fontFamily: designConfig.fontFamily }}
+                            >
+                              {designConfig.signature}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p
+                          className="mt-1 font-['Caveat'] text-3xl text-[#7A2840]"
+                        >
+                          {designConfig.signature || profile?.display_name || 'Dearly'}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

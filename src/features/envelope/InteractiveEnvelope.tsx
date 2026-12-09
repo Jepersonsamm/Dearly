@@ -736,7 +736,10 @@ export function InteractiveEnvelope({
                 )}
 
                 {/* Signature & P.S. */}
-                {(designConfig.closingLine || designConfig.signature || designConfig.postscript) && (
+                {(designConfig.closingLine ||
+                  designConfig.signature ||
+                  designConfig.signatureDataUrl ||
+                  designConfig.postscript) && (
                   <div className="mt-10 flex flex-col-reverse items-start justify-between gap-4 border-t border-current/15 pt-5 sm:flex-row sm:items-end">
                     {designConfig.postscript ? (
                       <p className="font-['Caveat'] text-lg opacity-80 sm:max-w-xs">
@@ -749,10 +752,25 @@ export function InteractiveEnvelope({
                       {designConfig.closingLine && (
                         <p className="text-xs opacity-75">{designConfig.closingLine}</p>
                       )}
-                      {designConfig.signature && (
-                        <p className="mt-1 font-['Caveat'] text-2xl sm:text-3xl">
-                          {designConfig.signature}
-                        </p>
+                      {designConfig.signatureMode === 'drawn' && designConfig.signatureDataUrl ? (
+                        <div className="mt-1.5 flex flex-col items-end">
+                          <img
+                            src={designConfig.signatureDataUrl}
+                            alt={designConfig.signature || 'Tanda tangan pengirim'}
+                            className="h-16 w-auto max-w-[220px] object-contain"
+                          />
+                          {designConfig.signature && (
+                            <p className="mt-0.5 font-['Caveat'] text-lg opacity-85">
+                              {designConfig.signature}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        designConfig.signature && (
+                          <p className="mt-1 font-['Caveat'] text-2xl sm:text-3xl">
+                            {designConfig.signature}
+                          </p>
+                        )
                       )}
                     </div>
                   </div>
