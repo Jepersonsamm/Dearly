@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   Crown,
+  Megaphone,
   Music,
   Palette,
   Pencil,
@@ -17,12 +18,13 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, DEFAULT_PLUS_MAINTENANCE } from '@/lib/api';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
+import { useToastStore } from '@/hooks/useToastStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatCurrencyIDR, formatDate } from '@/lib/utils';
-import { LetterTemplate, MusicTrack } from '@/types';
+import { LetterTemplate, MusicTrack, PlusMaintenanceConfig } from '@/types';
 
 const BUILTIN_MUSIC_PRESETS = [
   { value: 'builtin/piano-rain', label: 'Synth: Piano Hujan Lembut' },
@@ -31,12 +33,15 @@ const BUILTIN_MUSIC_PRESETS = [
   { value: 'builtin/midnight-lullaby', label: 'Synth: Nokturne Tengah Malam' },
 ];
 
-type AdminTab = 'overview' | 'templates' | 'music' | 'payments';
+type AdminTab = 'overview' | 'templates' | 'music' | 'payments' | 'announcement';
 
 export function AdminDashboardPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const showToast = useToastStore((s) => s.showToast);
   const [tab, setTab] = useState<AdminTab>('overview');
+  const [maintForm, setMaintForm] = useState<PlusMaintenanceConfig>(DEFAULT_PLUS_MAINTENANCE);
+  const [savingMaint, setSavingMaint] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<LetterTemplate | null>(null);
   const [newTplName, setNewTplName] = useState('');
   const [newTplDesc, setNewTplDesc] = useState('');
@@ -72,6 +77,39 @@ export function AdminDashboardPage() {
     queryKey: ['adminOverview'],
     queryFn: () => api.adminGetOverview(),
   });
+
+  const { data: savedMaint } = useQuery({
+    queryKey: ['platformSettings', 'plus_maintenance'],
+    queryFn: () => api.getPlusMaintenance(),
+  });
+
+  useEffect(() => {
+    if (savedMaint) {
+      setMaintForm(savedMaint);
+    }
+  }, [savedMaint]);
+
+  const handleSaveMaintenance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError(null);
+    setSavingMaint(true);
+    try {
+      const updated = await api.adminUpdatePlusMaintenance(maintForm);
+      setMaintForm(updated);
+      await queryClient.invalidateQueries({ queryKey: ['platformSettings', 'plus_maintenance'] });
+      showToast(
+        updated.enabled
+          ? 'Pengumuman Maintenance Dearly Plus diaktifkan!'
+          : 'Pengumuman Maintenance Dearly Plus dinonaktifkan.',
+        'success'
+      );
+    } catch (err) {
+      setActionError((err as Error).message);
+      showToast((err as Error).message, 'error');
+    } finally {
+      setSavingMaint(false);
+    }
+  };
 
   const refresh = async () => {
     await Promise.all([
@@ -391,6 +429,10 @@ export function AdminDashboardPage() {
             { id: 'templates', label: t('admin.templates') },
             { id: 'music', label: t('admin.music') },
             { id: 'payments', label: t('admin.payments') },
+            {
+              id: 'announcement',
+              label: savedMaint?.enabled ? 'Pengumuman (Aktif)' : 'Pengumuman & Maintenance',
+            },
           ] as { id: AdminTab; label: string }[]
         ).map((item) => (
           <button
@@ -905,6 +947,176 @@ export function AdminDashboardPage() {
             </div>
           )}
         </div>
+      )}
+
+      {tab === 'announcement' && (
+        <form
+          onSubmit={handleSaveMaintenance}
+          className="mt-6 space-y-6 rounded-3xl border border-[#E5D7C6] bg-white p-6 text-xs shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE8DC] pb-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#C59B48]/20 text-[#8C6821]">
+                <Megaphone className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="font-serif text-lg font-bold text-[#2C1E21]">
+                  Pengumuman &amp; Maintenance Dearly Plus
+                </h2>
+                <p className="text-[#6E5D60]">
+                  Atur banner pengumuman dan kunci sementara tombol upgrade Dearly Plus saat gateway pembayaran sedang pemeliharaan.
+                </p>
+              </div>
+            </div>
+            <span
+              className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase ${
+                maintForm.enabled
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-stone-100 text-stone-600'
+              }`}
+            >
+              {maintForm.enabled ? 'Mode Maintenance Aktif' : 'Normal (Nonaktif)'}
+            </span>
+          </div>
+
+          {actionError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700">
+              {actionError}
+            </div>
+          )}
+
+          {/* Toggles */}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-3.5">
+              <input
+                type="checkbox"
+                checked={maintForm.enabled}
+                onChange={(e) =>
+                  setMaintForm((prev) => ({ ...prev, enabled: e.target.checked }))
+                }
+                className="mt-0.5 h-4 w-4 accent-[#8B2E46]"
+              />
+              <div>
+                <p className="font-semibold text-[#2C1E21]">Aktifkan Pengumuman Plus</p>
+                <p className="mt-0.5 text-[11px] text-[#6E5D60]">
+                  Sakelar utama untuk mengaktifkan mode maintenance Dearly Plus.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-3.5">
+              <input
+                type="checkbox"
+                checked={maintForm.banner_enabled}
+                disabled={!maintForm.enabled}
+                onChange={(e) =>
+                  setMaintForm((prev) => ({ ...prev, banner_enabled: e.target.checked }))
+                }
+                className="mt-0.5 h-4 w-4 accent-[#8B2E46]"
+              />
+              <div>
+                <p className="font-semibold text-[#2C1E21]">Tampilkan Banner Atas</p>
+                <p className="mt-0.5 text-[11px] text-[#6E5D60]">
+                  Munculkan pita pengumuman di bawah navbar (otomatis sembunyi di halaman penerima surat).
+                </p>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-3.5">
+              <input
+                type="checkbox"
+                checked={maintForm.block_checkout}
+                disabled={!maintForm.enabled}
+                onChange={(e) =>
+                  setMaintForm((prev) => ({ ...prev, block_checkout: e.target.checked }))
+                }
+                className="mt-0.5 h-4 w-4 accent-[#8B2E46]"
+              />
+              <div>
+                <p className="font-semibold text-[#2C1E21]">Kunci Checkout Baru</p>
+                <p className="mt-0.5 text-[11px] text-[#6E5D60]">
+                  Menonaktifkan tombol pembayaran baru Dearly Plus di UI &amp; Edge Function.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          {/* Indonesian & English Copy */}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border border-[#EFE8DC] bg-[#FFFDF9] p-4">
+              <p className="font-semibold text-[#8B2E46]">Teks Bahasa Indonesia</p>
+              <div>
+                <label className="mb-1 block font-semibold text-[#5C4B4E]">Judul</label>
+                <input
+                  type="text"
+                  value={maintForm.title_id}
+                  onChange={(e) =>
+                    setMaintForm((prev) => ({ ...prev, title_id: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#5C4B4E]">Isi Pengumuman</label>
+                <textarea
+                  rows={3}
+                  value={maintForm.message_id}
+                  onChange={(e) =>
+                    setMaintForm((prev) => ({ ...prev, message_id: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-[#EFE8DC] bg-[#FFFDF9] p-4">
+              <p className="font-semibold text-[#8B2E46]">English Text</p>
+              <div>
+                <label className="mb-1 block font-semibold text-[#5C4B4E]">Title</label>
+                <input
+                  type="text"
+                  value={maintForm.title_en}
+                  onChange={(e) =>
+                    setMaintForm((prev) => ({ ...prev, title_en: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#5C4B4E]">Message</label>
+                <textarea
+                  rows={3}
+                  value={maintForm.message_en}
+                  onChange={(e) =>
+                    setMaintForm((prev) => ({ ...prev, message_en: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3 py-2"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Live Banner Preview */}
+          <div className="rounded-2xl border border-[#E5D3A8] bg-[#FFF9EC] p-4 text-[#6B4E16]">
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#8C6821]">
+              Pratinjau Pengumuman:
+            </p>
+            <p className="leading-relaxed">
+              <strong className="font-semibold text-[#4E370D]">{maintForm.title_id}:</strong>{' '}
+              {maintForm.message_id}
+            </p>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingMaint}
+              className="rounded-full bg-[#8B2E46] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#6D2135] disabled:opacity-50"
+            >
+              {savingMaint ? 'Menyimpan...' : 'Simpan Pengaturan Pengumuman'}
+            </button>
+          </div>
+        </form>
       )}
     </div>
   );

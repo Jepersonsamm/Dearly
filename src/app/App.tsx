@@ -5,6 +5,7 @@ import { useAuthStore } from '@/hooks/useAuthStore';
 import { Navbar } from '@/components/layout/Navbar';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
 import { ToastViewport } from '@/components/shared/ToastViewport';
+import { AnnouncementBanner } from '@/components/shared/AnnouncementBanner';
 
 function lazyPage<T extends Record<string, unknown>>(
   loader: () => Promise<T>,
@@ -85,6 +86,7 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#2C1E21]">
       <Navbar />
+      <AnnouncementBanner />
       <ToastViewport />
       <main>
         <Suspense fallback={<PageLoader />}>

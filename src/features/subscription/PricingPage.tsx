@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Check, CreditCard, Crown, Loader2 } from 'lucide-react';
+import { Check, CreditCard, Crown, Loader2, Megaphone, Wrench } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -61,8 +61,16 @@ export function PricingPage() {
     queryFn: () => api.listPlans(),
   });
 
+  const { data: plusMaint } = useQuery({
+    queryKey: ['platformSettings', 'plus_maintenance'],
+    queryFn: () => api.getPlusMaintenance(),
+    staleTime: 30_000,
+  });
+
   const activePlanCode = isPlusSubscription(subscription) ? 'premium' : 'free';
   const lang = i18n.language === 'en' ? 'en' : 'id';
+  const isEn = lang === 'en';
+  const checkoutBlocked = Boolean(plusMaint?.enabled && plusMaint.block_checkout !== false);
 
   const verifyOrderNow = async (orderId: string) => {
     if (!profile) return;
@@ -101,6 +109,15 @@ export function PricingPage() {
   };
 
   const handleUpgrade = async () => {
+    if (checkoutBlocked) {
+      setStatusMessage({
+        type: 'info',
+        text:
+          (isEn ? plusMaint?.message_en : plusMaint?.message_id) ||
+          'Upgrade Dearly Plus sedang dalam pemeliharaan.',
+      });
+      return;
+    }
     if (!profile) {
       navigate('/register');
       return;
@@ -181,6 +198,24 @@ export function PricingPage() {
             {t('pricing.subtitle')}
           </p>
         </div>
+
+        {plusMaint?.enabled && (
+          <div className="mx-auto mt-8 max-w-3xl rounded-2xl border border-[#E5D3A8] bg-[#FFF9EC] p-4 shadow-2xs">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#C59B48]/20 text-[#8C6821]">
+                <Megaphone className="h-4 w-4" />
+              </span>
+              <div className="text-xs leading-relaxed text-[#6B4E16]">
+                <p className="font-semibold text-sm text-[#4E370D]">
+                  {(isEn ? plusMaint.title_en : plusMaint.title_id) || plusMaint.title_id}
+                </p>
+                <p className="mt-1">
+                  {(isEn ? plusMaint.message_en : plusMaint.message_id) || plusMaint.message_id}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {statusMessage && (
           <div
@@ -278,24 +313,31 @@ export function PricingPage() {
                       )}
                     </div>
                   ) : isPremium ? (
-                    <button
-                      type="button"
-                      disabled={loadingPay}
-                      onClick={handleUpgrade}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#7A2840] py-2.5 text-sm font-semibold text-white transition hover:bg-[#621E32] disabled:opacity-60"
-                    >
-                      {loadingPay ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          {t('pricing.processing')}
-                        </>
-                      ) : (
-                        <>
-                          <CreditCard className="h-4 w-4" />
-                          {api.isDemoMode ? t('pricing.upgradeBtnDemo') : t('pricing.upgradeBtn')}
-                        </>
-                      )}
-                    </button>
+                    checkoutBlocked ? (
+                      <div className="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border border-[#E5D3A8] bg-[#FAF5E8] py-2.5 text-sm font-semibold text-[#8C6821]">
+                        <Wrench className="h-4 w-4" />
+                        {isEn ? 'Under Maintenance' : 'Sedang Dalam Pemeliharaan'}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={loadingPay}
+                        onClick={handleUpgrade}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#7A2840] py-2.5 text-sm font-semibold text-white transition hover:bg-[#621E32] disabled:opacity-60"
+                      >
+                        {loadingPay ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            {t('pricing.processing')}
+                          </>
+                        ) : (
+                          <>
+                            <CreditCard className="h-4 w-4" />
+                            {api.isDemoMode ? t('pricing.upgradeBtnDemo') : t('pricing.upgradeBtn')}
+                          </>
+                        )}
+                      </button>
+                    )
                   ) : null}
                 </div>
               </div>

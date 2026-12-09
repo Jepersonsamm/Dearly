@@ -81,6 +81,27 @@ Deno.serve(async (req) => {
     }
 
     // Default Action: Create new Snap checkout transaction
+    // Check if Admin has enabled Dearly Plus checkout maintenance mode
+    const { data: maintRow } = await adminClient
+      .from('platform_settings')
+      .select('value')
+      .eq('key', 'plus_maintenance')
+      .maybeSingle();
+
+    const maint = maintRow?.value as
+      | { enabled?: boolean; block_checkout?: boolean; message_id?: string }
+      | undefined;
+    if (maint?.enabled && maint?.block_checkout !== false) {
+      return jsonResponse(
+        {
+          error:
+            maint.message_id ||
+            'Upgrade & pembayaran Dearly Plus sedang dalam tahap pemeliharaan. Silakan coba kembali nanti.',
+        },
+        503
+      );
+    }
+
     const snapEndpoint = isProduction
       ? 'https://app.midtrans.com/snap/v1/transactions'
       : 'https://app.sandbox.midtrans.com/snap/v1/transactions';

@@ -207,6 +207,16 @@ export interface Payment {
   created_at: string;
 }
 
+export interface PlusMaintenanceConfig {
+  enabled: boolean;
+  banner_enabled: boolean;
+  block_checkout: boolean;
+  title_id: string;
+  message_id: string;
+  title_en: string;
+  message_en: string;
+}
+
 export interface PublicLetterResponse {
   requiresPassword: boolean;
   isScheduled?: boolean;

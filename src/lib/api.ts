@@ -7,6 +7,7 @@ import {
   MediaType,
   MusicTrack,
   Payment,
+  PlusMaintenanceConfig,
   Profile,
   PublicLetterResponse,
   Subscription,
@@ -33,6 +34,18 @@ async function extractFunctionError(error: unknown): Promise<string> {
   }
   return errObj?.message || 'Request failed';
 }
+
+export const DEFAULT_PLUS_MAINTENANCE: PlusMaintenanceConfig = {
+  enabled: false,
+  banner_enabled: true,
+  block_checkout: true,
+  title_id: 'Fitur Dearly Plus Sedang Dalam Pemeliharaan',
+  message_id:
+    'Upgrade & pembayaran baru Dearly Plus sedang dalam tahap pemeliharaan sistem pembayaran. Anda tetap dapat membuat dan membagikan surat gratis seperti biasa.',
+  title_en: 'Dearly Plus Upgrade Under Maintenance',
+  message_en:
+    'New Dearly Plus upgrades and payments are temporarily under maintenance. You can still write and share free letters as usual.',
+};
 
 export const api = {
   isDemoMode: !isSupabaseConfigured,
@@ -755,5 +768,40 @@ export const api = {
       .update({ is_active, status: is_active ? 'published' : 'disabled' })
       .eq('id', id);
     if (error) throw new Error(error.message);
+  },
+
+  async getPlusMaintenance(): Promise<PlusMaintenanceConfig> {
+    if (!supabase) return demoStore.getPlusMaintenance();
+    const { data, error } = await supabase
+      .from('platform_settings')
+      .select('value')
+      .eq('key', 'plus_maintenance')
+      .maybeSingle();
+    if (error || !data?.value) return DEFAULT_PLUS_MAINTENANCE;
+    return {
+      ...DEFAULT_PLUS_MAINTENANCE,
+      ...(data.value as Partial<PlusMaintenanceConfig>),
+    };
+  },
+
+  async adminUpdatePlusMaintenance(config: PlusMaintenanceConfig): Promise<PlusMaintenanceConfig> {
+    if (!supabase) return demoStore.adminUpdatePlusMaintenance(config);
+    const { data, error } = await supabase
+      .from('platform_settings')
+      .upsert(
+        {
+          key: 'plus_maintenance',
+          value: config,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' }
+      )
+      .select('value')
+      .single();
+    if (error) throw new Error(error.message);
+    return {
+      ...DEFAULT_PLUS_MAINTENANCE,
+      ...((data?.value as Partial<PlusMaintenanceConfig>) ?? config),
+    };
   },
 };

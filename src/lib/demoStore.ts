@@ -7,6 +7,7 @@ import {
   LetterTemplate,
   MusicTrack,
   Payment,
+  PlusMaintenanceConfig,
   Profile,
   PublicLetterResponse,
   Subscription,
@@ -1319,5 +1320,31 @@ export const demoStore = {
       l.status = is_active ? 'published' : 'disabled';
     }
     saveDb(db);
+  },
+
+  async getPlusMaintenance(): Promise<PlusMaintenanceConfig> {
+    const fallback: PlusMaintenanceConfig = {
+      enabled: false,
+      banner_enabled: true,
+      block_checkout: true,
+      title_id: 'Fitur Dearly Plus Sedang Dalam Pemeliharaan',
+      message_id:
+        'Upgrade & pembayaran baru Dearly Plus sedang dalam tahap pemeliharaan sistem pembayaran. Anda tetap dapat membuat dan membagikan surat gratis seperti biasa.',
+      title_en: 'Dearly Plus Upgrade Under Maintenance',
+      message_en:
+        'New Dearly Plus upgrades and payments are temporarily under maintenance. You can still write and share free letters as usual.',
+    };
+    try {
+      const raw = localStorage.getItem('dearly_demo_plus_maintenance');
+      if (!raw) return fallback;
+      return { ...fallback, ...(JSON.parse(raw) as Partial<PlusMaintenanceConfig>) };
+    } catch {
+      return fallback;
+    }
+  },
+
+  async adminUpdatePlusMaintenance(config: PlusMaintenanceConfig): Promise<PlusMaintenanceConfig> {
+    localStorage.setItem('dearly_demo_plus_maintenance', JSON.stringify(config));
+    return config;
   },
 };
