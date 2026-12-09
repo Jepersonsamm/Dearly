@@ -2,29 +2,42 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
+  Activity,
   Ban,
   CheckCircle2,
   CreditCard,
   Crown,
+  Eye,
   Megaphone,
   Music,
   Palette,
   Pencil,
   Play,
   Plus,
+  Search,
   Shield,
   Square,
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { api, DEFAULT_PLUS_MAINTENANCE } from '@/lib/api';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { useToastStore } from '@/hooks/useToastStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { AdminLetterViewerModal } from '@/components/shared/AdminLetterViewerModal';
+import { LetterActivityModal } from '@/components/shared/LetterActivityModal';
 import { formatCurrencyIDR, formatDate } from '@/lib/utils';
-import { LetterTemplate, MusicTrack, PlusMaintenanceConfig } from '@/types';
+import {
+  Letter,
+  LetterStatus,
+  LetterTemplate,
+  MusicTrack,
+  PlusMaintenanceConfig,
+  Profile,
+} from '@/types';
 
 const BUILTIN_MUSIC_PRESETS = [
   { value: 'builtin/piano-rain', label: 'Synth: Piano Hujan Lembut' },
@@ -40,6 +53,12 @@ export function AdminDashboardPage() {
   const queryClient = useQueryClient();
   const showToast = useToastStore((s) => s.showToast);
   const [tab, setTab] = useState<AdminTab>('overview');
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [letterSearch, setLetterSearch] = useState('');
+  const [letterStatusFilter, setLetterStatusFilter] = useState<LetterStatus | 'all'>('all');
+  const [viewingLetterId, setViewingLetterId] = useState<string | null>(null);
+  const [activityLetter, setActivityLetter] = useState<Letter | null>(null);
   const [maintForm, setMaintForm] = useState<PlusMaintenanceConfig>(DEFAULT_PLUS_MAINTENANCE);
   const [savingMaint, setSavingMaint] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<LetterTemplate | null>(null);
@@ -453,67 +472,268 @@ export function AdminDashboardPage() {
         ))}
       </div>
 
-      {tab === 'overview' && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-[#E5D7C6] bg-white p-5">
-            <h2 className="mb-3 font-serif text-lg font-bold">{t('admin.users')}</h2>
-            <div className="space-y-2 text-xs">
-              {data.profiles.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-xl border border-[#EAE0D2] p-3"
-                >
-                  <div>
-                    <p className="font-semibold text-[#2C1E21]">{p.display_name || '-'}</p>
-                    <p className="text-[#6E5D60]">{p.email || p.id}</p>
-                  </div>
-                  <span className="rounded-full bg-stone-100 px-2.5 py-0.5 font-semibold uppercase text-[10px]">
-                    {p.role}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+      {tab === 'overview' && (() => {
+        const profileMap = new Map<string, Profile>(
+          data.profiles.map((p) => [p.id, p])
+        );
+        const letterCountByUser = new Map<string, number>();
+        for (const l of data.letters) {
+          letterCountByUser.set(l.user_id, (letterCountByUser.get(l.user_id) ?? 0) + 1);
+        }
+        const activePlusUserIds = new Set(
+          data.subscriptions
+            .filter(
+              (s) =>
+                s.status === 'active' &&
+                (!s.ends_at || new Date(s.ends_at).getTime() > Date.now())
+            )
+            .map((s) => s.user_id)
+        );
 
-          <div className="rounded-2xl border border-[#E5D7C6] bg-white p-5">
-            <h2 className="mb-3 font-serif text-lg font-bold">Moderasi Surat</h2>
-            <div className="space-y-2 text-xs">
-              {data.letters.map((l) => (
-                <div
-                  key={l.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE0D2] p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#2C1E21]">{l.title}</p>
-                    <div className="mt-1 flex items-center gap-2">
-                      <StatusBadge status={l.status} />
-                      <span className="text-[#6E5D60]">Views: {l.view_count}</span>
-                    </div>
-                  </div>
+        const uq = userSearch.trim().toLowerCase();
+        const filteredProfiles = data.profiles.filter(
+          (p) =>
+            !uq ||
+            (p.display_name || '').toLowerCase().includes(uq) ||
+            (p.email || '').toLowerCase().includes(uq) ||
+            p.id.toLowerCase().includes(uq)
+        );
+
+        const lq = letterSearch.trim().toLowerCase();
+        const filteredLetters = data.letters.filter((l) => {
+          if (selectedUserId && l.user_id !== selectedUserId) return false;
+          if (letterStatusFilter !== 'all' && l.status !== letterStatusFilter) return false;
+          if (!lq) return true;
+          const creator = profileMap.get(l.user_id);
+          return (
+            l.title.toLowerCase().includes(lq) ||
+            (l.recipient_name || '').toLowerCase().includes(lq) ||
+            (creator?.display_name || '').toLowerCase().includes(lq) ||
+            (creator?.email || '').toLowerCase().includes(lq)
+          );
+        });
+
+        const selectedUser = selectedUserId ? profileMap.get(selectedUserId) : null;
+
+        return (
+          <div className="mt-6 grid gap-6 lg:grid-cols-12">
+            {/* Left Column: Users */}
+            <div className="rounded-2xl border border-[#E5D7C6] bg-white p-5 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-serif text-lg font-bold">{t('admin.users')}</h2>
+                <span className="text-[11px] text-[#6E5D60]">
+                  Klik user untuk filter suratnya
+                </span>
+              </div>
+
+              <div className="relative mt-3">
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A7D]" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Cari nama atau ID pengguna..."
+                  className="w-full rounded-xl border border-[#DFD3C3] bg-[#FAF6F0]/50 py-1.5 pl-8 pr-3 text-xs focus:border-[#8B2E46] focus:outline-none"
+                />
+              </div>
+
+              <div className="mt-3 max-h-[540px] space-y-2 overflow-y-auto pr-1 text-xs">
+                {filteredProfiles.map((p) => {
+                  const count = letterCountByUser.get(p.id) ?? 0;
+                  const isSelected = selectedUserId === p.id;
+                  const hasPlus = activePlusUserIds.has(p.id);
+
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedUserId((prev) => (prev === p.id ? null : p.id))
+                      }
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                        isSelected
+                          ? 'border-[#8B2E46] bg-[#8B2E46]/5 ring-1 ring-[#8B2E46]/30'
+                          : 'border-[#EAE0D2] hover:border-[#8B2E46]/50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-semibold text-[#2C1E21]">
+                            {p.display_name || 'Tanpa Nama'}
+                          </p>
+                          {hasPlus && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821]">
+                              <Crown className="h-2.5 w-2.5 text-[#C59B48]" /> Plus
+                            </span>
+                          )}
+                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#5C4B4E]">
+                            {p.role}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-[#6E5D60]">
+                          {p.email || p.id}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                          count > 0
+                            ? 'bg-[#8B2E46]/10 text-[#8B2E46]'
+                            : 'bg-stone-100 text-stone-500'
+                        }`}
+                      >
+                        {count} surat
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right Column: User Letters & Full Inspector */}
+            <div className="rounded-2xl border border-[#E5D7C6] bg-white p-5 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-serif text-lg font-bold">
+                    {selectedUser
+                      ? `Surat Milik ${selectedUser.display_name || 'User'}`
+                      : 'Semua Surat Pengguna'}
+                  </h2>
+                  <p className="text-[11px] text-[#6E5D60]">
+                    Menampilkan {filteredLetters.length} dari {data.letters.length} surat
+                  </p>
+                </div>
+
+                {selectedUserId && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      await api.adminDisableLetter(l.id, !l.is_active);
-                      refresh();
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-3 py-1 font-semibold hover:border-[#8B2E46]"
+                    onClick={() => setSelectedUserId(null)}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#8B2E46]/10 px-3 py-1 text-xs font-semibold text-[#8B2E46] hover:bg-[#8B2E46]/20"
                   >
-                    {l.is_active ? (
-                      <>
-                        <Ban className="h-3 w-3 text-rose-600" /> Disable
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Enable
-                      </>
-                    )}
+                    <X className="h-3 w-3" /> Tampilkan Semua User
                   </button>
+                )}
+              </div>
+
+              {/* Search & Status Filter */}
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A7D]" />
+                  <input
+                    type="text"
+                    value={letterSearch}
+                    onChange={(e) => setLetterSearch(e.target.value)}
+                    placeholder="Cari judul surat, penerima, atau pembuat..."
+                    className="w-full rounded-xl border border-[#DFD3C3] bg-[#FAF6F0]/50 py-1.5 pl-8 pr-3 text-xs focus:border-[#8B2E46] focus:outline-none"
+                  />
                 </div>
-              ))}
+                <select
+                  value={letterStatusFilter}
+                  onChange={(e) =>
+                    setLetterStatusFilter(e.target.value as LetterStatus | 'all')
+                  }
+                  className="rounded-xl border border-[#DFD3C3] bg-white px-3 py-1.5 text-xs font-medium text-[#2C1E21] focus:border-[#8B2E46] focus:outline-none"
+                >
+                  <option value="all">Semua Status</option>
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                  <option value="scheduled">Scheduled</option>
+                  <option value="disabled">Disabled</option>
+                  <option value="archived">Archived</option>
+                  <option value="expired">Expired</option>
+                </select>
+              </div>
+
+              <div className="mt-3 max-h-[540px] space-y-2.5 overflow-y-auto pr-1 text-xs">
+                {filteredLetters.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#D8C9B8] bg-[#FAF6F0]/50 py-10 text-center text-[#6E5D60]">
+                    Tidak ada surat yang cocok dengan filter saat ini.
+                  </div>
+                ) : (
+                  filteredLetters.map((l) => {
+                    const creator = profileMap.get(l.user_id);
+                    return (
+                      <div
+                        key={l.id}
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-[#EAE0D2] p-3.5 transition hover:border-[#8B2E46]/40 sm:flex-row sm:items-center"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setViewingLetterId(l.id)}
+                              className="truncate text-left font-serif text-sm font-bold text-[#2C1E21] hover:text-[#8B2E46]"
+                            >
+                              {l.title}
+                            </button>
+                            <StatusBadge status={l.status} />
+                          </div>
+                          <p className="mt-1 text-[11px] text-[#6E5D60]">
+                            Oleh:{' '}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUserId(l.user_id)}
+                              className="font-semibold text-[#8B2E46] hover:underline"
+                            >
+                              {creator?.display_name || l.user_id.slice(0, 8)}
+                            </button>{' '}
+                            · Untuk:{' '}
+                            <span className="font-medium text-[#2C1E21]">
+                              {l.recipient_name || '-'}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[#8C7A7D]">
+                            {formatDate(l.created_at, lang)} · Views: {l.view_count}
+                            {l.max_views ? `/${l.max_views}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setViewingLetterId(l.id)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#8B2E46] px-3 py-1.5 font-semibold text-white hover:bg-[#6D2135]"
+                          >
+                            <Eye className="h-3 w-3" /> Lihat Surat
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setActivityLetter(l)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] bg-white px-2.5 py-1.5 font-semibold text-[#5C4B4E] hover:border-[#8B2E46] hover:text-[#8B2E46]"
+                            title="Riwayat & Balasan"
+                          >
+                            <Activity className="h-3 w-3" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.adminDisableLetter(l.id, !l.is_active);
+                              refresh();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] bg-white px-3 py-1.5 font-semibold hover:border-[#8B2E46]"
+                          >
+                            {l.is_active ? (
+                              <>
+                                <Ban className="h-3 w-3 text-rose-600" /> Disable
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Enable
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === 'templates' && (
         <div className="mt-6 space-y-6">
@@ -1118,6 +1338,32 @@ export function AdminDashboardPage() {
           </div>
         </form>
       )}
+      {(() => {
+        const viewingLetter = viewingLetterId
+          ? data.letters.find((x) => x.id === viewingLetterId) ?? null
+          : null;
+        const viewingCreator = viewingLetter
+          ? data.profiles.find((p) => p.id === viewingLetter.user_id) ?? null
+          : null;
+        return (
+          <AdminLetterViewerModal
+            letter={viewingLetter}
+            creator={viewingCreator}
+            musicTracks={data.musicTracks}
+            onClose={() => setViewingLetterId(null)}
+            onOpenActivity={(ltr) => setActivityLetter(ltr)}
+            onToggleDisable={async (ltr) => {
+              await api.adminDisableLetter(ltr.id, !ltr.is_active);
+              await refresh();
+            }}
+          />
+        );
+      })()}
+
+      <LetterActivityModal
+        letter={activityLetter}
+        onClose={() => setActivityLetter(null)}
+      />
     </div>
   );
 }

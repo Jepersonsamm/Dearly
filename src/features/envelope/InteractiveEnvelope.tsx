@@ -40,6 +40,7 @@ interface InteractiveEnvelopeProps {
   designConfig: LetterDesignConfig;
   media?: LetterMedia[];
   musicTrack?: MusicTrack | null;
+  initialOpen?: boolean;
   onOpened?: () => void;
   onAudioPlayed?: () => void;
   onSendFeedback?: (payload: {
@@ -218,6 +219,7 @@ export function InteractiveEnvelope({
   designConfig,
   media = [],
   musicTrack = null,
+  initialOpen = false,
   onOpened,
   onAudioPlayed,
   onSendFeedback,
@@ -225,7 +227,9 @@ export function InteractiveEnvelope({
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const prefersReducedMotion = useReducedMotion();
-  const [stage, setStage] = useState<'sealed' | 'opening' | 'open'>('sealed');
+  const [stage, setStage] = useState<'sealed' | 'opening' | 'open'>(
+    initialOpen ? 'open' : 'sealed'
+  );
   const [skipAnimation, setSkipAnimation] = useState(Boolean(prefersReducedMotion));
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicVolume, setMusicVolume] = useState(designConfig.musicVolume ?? 0.45);
