@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
@@ -8,17 +8,20 @@ import {
   Ban,
   Check,
   Copy,
+  CopyPlus,
   Crown,
   ExternalLink,
   Heart,
   PenLine,
   QrCode,
+  RotateCcw,
   Search,
   Trash2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { useToastStore } from '@/hooks/useToastStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { QrCodeModal } from '@/components/shared/QrCodeModal';
 import { LetterActivityModal } from '@/components/shared/LetterActivityModal';
@@ -38,13 +41,16 @@ const STATUSES: Array<LetterStatus | 'all'> = [
 
 export function LettersListPage() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const { profile, subscription } = useAuthStore();
+  const showToast = useToastStore((s) => s.showToast);
   const queryClient = useQueryClient();
   const limits = getEffectiveLimits(subscription);
   const isPlus = isPlusSubscription(subscription);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<LetterStatus | 'all'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [qrLetter, setQrLetter] = useState<Letter | null>(null);
   const [activityLetter, setActivityLetter] = useState<Letter | null>(null);
 
@@ -82,6 +88,66 @@ export function LettersListPage() {
     if (!profile) return;
     await api.updateLetter(profile.id, id, { status: 'disabled', is_active: false });
     refresh();
+    showToast(
+      lang === 'en' ? 'Letter link disabled.' : 'Tautan surat dinonaktifkan.',
+      'info'
+    );
+  };
+
+  const handleReactivate = async (letter: Letter) => {
+    if (!profile) return;
+    const nextStatus: LetterStatus =
+      letter.last_share_token || letter.published_at ? 'published' : 'draft';
+    await api.updateLetter(profile.id, letter.id, {
+      status: nextStatus,
+      is_active: true,
+    });
+    refresh();
+    showToast(
+      lang === 'en'
+        ? `Letter reactivated as ${nextStatus}.`
+        : nextStatus === 'published'
+          ? 'Surat dan tautannya berhasil diaktifkan kembali.'
+          : 'Surat dikembalikan ke Draft.',
+      'success'
+    );
+  };
+
+  const handleDuplicate = async (letter: Letter) => {
+    if (!profile) return;
+    if (quotaReached) {
+      showToast(
+        lang === 'en'
+          ? 'Free plan letter limit reached. Upgrade to Dearly Plus for unlimited letters.'
+          : 'Kuota surat paket Free penuh. Upgrade ke Dearly Plus untuk surat tanpa batas.',
+        'info'
+      );
+      navigate('/pricing');
+      return;
+    }
+    setDuplicatingId(letter.id);
+    try {
+      const suffix = lang === 'en' ? ' (Copy)' : ' (Salinan)';
+      await api.createLetter(profile.id, {
+        title: `${letter.title}${suffix}`,
+        recipient_name: letter.recipient_name,
+        content: letter.content,
+        template_id: letter.template_id,
+        music_track_id: letter.music_track_id,
+        design_config: letter.design_config,
+      });
+      await refresh();
+      showToast(
+        lang === 'en'
+          ? 'Letter duplicated as a new draft!'
+          : 'Surat berhasil diduplikasi sebagai draft baru!',
+        'success'
+      );
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setDuplicatingId(null);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -266,6 +332,27 @@ export function LettersListPage() {
                   >
                     {t('letters.edit')}
                   </Link>
+
+                  <button
+                    type="button"
+                    disabled={duplicatingId === letter.id}
+                    onClick={() => handleDuplicate(letter)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] px-2.5 py-1.5 text-xs font-semibold text-[#5C4B4E] hover:border-[#8B2E46] hover:text-[#8B2E46] disabled:opacity-50"
+                    title={lang === 'en' ? 'Duplicate letter' : 'Duplikat surat'}
+                  >
+                    <CopyPlus className="h-3.5 w-3.5" />
+                  </button>
+
+                  {(letter.status === 'disabled' || letter.status === 'archived') && (
+                    <button
+                      type="button"
+                      onClick={() => handleReactivate(letter)}
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                      title={lang === 'en' ? 'Reactivate letter' : 'Aktifkan kembali'}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  )}
 
                   {letter.status === 'published' && (
                     <button

@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /templates
+Allow: /pricing
+Disallow: /letter/
+Disallow: /dashboard
+Disallow: /letters
+Disallow: /settings
+Disallow: /admin
+Disallow: /reset-password
+
+Sitemap: https://www.senddearly.my.id/sitemap.xml
