@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
 
     const { data: viewCheck, error: rpcErr } = await adminClient
       .rpc('consume_letter_view', { p_letter_id: letter.id })
-      .single();
+      .single<{ allowed: boolean; new_view_count: number; reason: string | null }>();
 
     if (rpcErr || !viewCheck?.allowed) {
       return jsonResponse({ error: viewCheck?.reason || 'unavailable' }, 410);
