@@ -285,7 +285,7 @@ export function PricingPage() {
                   <li className="flex items-center gap-2.5">
                     <Check className="h-4 w-4 shrink-0 text-[#526254]" />
                     {limits.premium_templates
-                      ? 'Semua template Plus (Ornamen Gold Foil, Perangko Cap Pos, Watermark & Catatan P.S.)'
+                      ? 'Semua template Plus (Ornamen Gold Foil, Perangko Cap Pos, Tanda Tangan Gambar, Watermark & Catatan P.S.)'
                       : 'Template klasik minimalis (tanpa ornamen foil & perangko)'}
                   </li>
                   <li className="flex items-center gap-2.5">

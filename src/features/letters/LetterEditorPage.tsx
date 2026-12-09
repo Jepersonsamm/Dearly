@@ -284,7 +284,8 @@ export function LetterEditorPage() {
           const hasLegacyPlus = Boolean(
             ltr.design_config?.isPlusEdition ||
               ltr.design_config?.postscript?.trim() ||
-              (ltr.design_config?.animationEffect && ltr.design_config.animationEffect !== 'none')
+              (ltr.design_config?.animationEffect && ltr.design_config.animationEffect !== 'none') ||
+              (ltr.design_config?.signatureMode === 'drawn' && ltr.design_config?.signatureDataUrl)
           );
           if (hasLegacyPlus) {
             legacyPlusConfigRef.current = {
@@ -293,6 +294,8 @@ export function LetterEditorPage() {
               showCorners: ltr.design_config?.showCorners,
               animationEffect: ltr.design_config?.animationEffect,
               postscript: ltr.design_config?.postscript,
+              signatureMode: ltr.design_config?.signatureMode,
+              signatureDataUrl: ltr.design_config?.signatureDataUrl,
             };
             setLegacyPlusLocked(!isPlus);
           } else {
@@ -349,7 +352,7 @@ export function LetterEditorPage() {
       content,
       template_id: templateId,
       music_track_id: musicTrackId,
-      design_config: designConfig,
+      design_config: getPersistableDesignConfig(),
     });
     setLetterId(created.id);
     setLetterRecord(created);
@@ -362,6 +365,13 @@ export function LetterEditorPage() {
       return {
         ...designConfig,
         ...legacyPlusConfigRef.current,
+      };
+    }
+    if (!isPlus) {
+      return {
+        ...designConfig,
+        signatureMode: 'typed',
+        signatureDataUrl: null,
       };
     }
     return designConfig;
@@ -1397,9 +1407,20 @@ export function LetterEditorPage() {
 
                     <div>
                       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                        <label className="font-semibold text-[#261B1E]">
-                          Tanda Tangan / Nama Pengirim
-                        </label>
+                        <div className="flex items-center gap-2">
+                          <label className="font-semibold text-[#261B1E]">
+                            Tanda Tangan / Nama Pengirim
+                          </label>
+                          {!isPlus && (
+                            <Link
+                              to="/pricing"
+                              className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821] hover:underline"
+                            >
+                              <Crown className="h-2.5 w-2.5" />
+                              Dearly Plus
+                            </Link>
+                          )}
+                        </div>
                         <div className="inline-flex rounded-full border border-[#DFD4C7] bg-[#FAF7F2] p-0.5 text-[11px]">
                           <button
                             type="button"
@@ -1407,7 +1428,8 @@ export function LetterEditorPage() {
                               setDesignConfig((prev) => ({ ...prev, signatureMode: 'typed' }))
                             }
                             className={`rounded-full px-3 py-0.5 font-semibold transition ${
-                              (designConfig.signatureMode ?? 'typed') === 'typed'
+                              (designConfig.signatureMode ?? 'typed') === 'typed' ||
+                              (!isPlus && !legacyPlusLocked)
                                 ? 'bg-[#7A2840] text-white'
                                 : 'text-[#5A4A4E]'
                             }`}
@@ -1416,33 +1438,62 @@ export function LetterEditorPage() {
                           </button>
                           <button
                             type="button"
+                            disabled={!isPlus}
                             onClick={() =>
                               setDesignConfig((prev) => ({ ...prev, signatureMode: 'drawn' }))
                             }
-                            className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 font-semibold transition ${
-                              designConfig.signatureMode === 'drawn'
+                            title={
+                              isPlus
+                                ? 'Gambar tanda tangan tanganmu'
+                                : 'Gambar TTD tersedia di paket Dearly Plus'
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                              (isPlus || legacyPlusLocked) && designConfig.signatureMode === 'drawn'
                                 ? 'bg-[#7A2840] text-white'
                                 : 'text-[#5A4A4E]'
                             }`}
                           >
-                            <Pencil className="h-2.5 w-2.5" />
+                            {!isPlus ? (
+                              <Crown className="h-2.5 w-2.5 text-[#C59B48]" />
+                            ) : (
+                              <Pencil className="h-2.5 w-2.5" />
+                            )}
                             Gambar TTD
                           </button>
                         </div>
                       </div>
 
-                      {designConfig.signatureMode === 'drawn' ? (
+                      {(isPlus || legacyPlusLocked) && designConfig.signatureMode === 'drawn' ? (
                         <div className="space-y-2">
-                          <SignaturePad
-                            value={designConfig.signatureDataUrl}
-                            onChange={(dataUrl) =>
-                              setDesignConfig((prev) => ({
-                                ...prev,
-                                signatureMode: 'drawn',
-                                signatureDataUrl: dataUrl,
-                              }))
-                            }
-                          />
+                          {isPlus ? (
+                            <SignaturePad
+                              value={designConfig.signatureDataUrl}
+                              onChange={(dataUrl) =>
+                                setDesignConfig((prev) => ({
+                                  ...prev,
+                                  signatureMode: 'drawn',
+                                  signatureDataUrl: dataUrl,
+                                }))
+                              }
+                            />
+                          ) : (
+                            <div className="rounded-xl border border-[#DFD4C7] bg-stone-50 p-3 text-center">
+                              {designConfig.signatureDataUrl && (
+                                <img
+                                  src={designConfig.signatureDataUrl}
+                                  alt="Tanda tangan tersimpan"
+                                  className="mx-auto h-20 w-auto object-contain opacity-90"
+                                />
+                              )}
+                              <p className="mt-1.5 text-[11px] text-[#8C6821]">
+                                Tanda tangan gambar bawaan dipertahankan (read-only). Perpanjang{' '}
+                                <Link to="/pricing" className="font-semibold underline">
+                                  Dearly Plus
+                                </Link>{' '}
+                                untuk menggantinya.
+                              </p>
+                            </div>
+                          )}
                           <input
                             type="text"
                             value={designConfig.signature}
@@ -2147,7 +2198,9 @@ export function LetterEditorPage() {
                       <p className="text-xs text-[#6E5D60]">
                         {designConfig.closingLine || 'Dengan seluruh rindu dan kasih,'}
                       </p>
-                      {designConfig.signatureMode === 'drawn' && designConfig.signatureDataUrl ? (
+                      {(isPlus || legacyPlusLocked) &&
+                      designConfig.signatureMode === 'drawn' &&
+                      designConfig.signatureDataUrl ? (
                         <div className="mt-1 flex flex-col items-end">
                           <img
                             src={designConfig.signatureDataUrl}
