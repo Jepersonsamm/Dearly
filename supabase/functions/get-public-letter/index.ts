@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'max_views_reached' }, 410);
     }
 
-    // Optional lightweight event logging after opening (envelope_opened / audio_played)
+    // Optional lightweight event logging & recipient reactions/replies after opening
     if (eventType === 'envelope_opened' || eventType === 'audio_played' || eventType === 'letter_viewed') {
       await adminClient.from('letter_events').insert({
         letter_id: letter.id,
@@ -80,8 +80,56 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: true });
     }
 
-    // If password protected, DO NOT expose content, media, or consume a view yet
+    if (eventType === 'recipient_reaction' || eventType === 'recipient_reply') {
+      const ALLOWED_EMOJIS = new Set(['❤️', '🥺', '🥰', '🎉', '🙏']);
+      const windowStart = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { count } = await adminClient
+        .from('letter_events')
+        .select('id', { count: 'exact', head: true })
+        .eq('letter_id', letter.id)
+        .in('event_type', ['recipient_reaction', 'recipient_reply'])
+        .gte('created_at', windowStart);
+
+      if ((count ?? 0) >= 12) {
+        return jsonResponse({ error: 'too_many_feedback' }, 429);
+      }
+
+      const emoji =
+        typeof body.emoji === 'string' && ALLOWED_EMOJIS.has(body.emoji) ? body.emoji : null;
+      const message =
+        typeof body.message === 'string'
+          ? body.message.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 280)
+          : '';
+      const senderName =
+        typeof body.senderName === 'string'
+          ? body.senderName.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40)
+          : '';
+
+      if (eventType === 'recipient_reaction' && !emoji) {
+        return jsonResponse({ error: 'Invalid reaction emoji' }, 400);
+      }
+      if (eventType === 'recipient_reply' && !message) {
+        return jsonResponse({ error: 'Reply message is required' }, 400);
+      }
+
+      const { error: fbErr } = await adminClient.from('letter_events').insert({
+        letter_id: letter.id,
+        event_type: eventType,
+        metadata: {
+          ...(emoji ? { emoji } : {}),
+          ...(message ? { message } : {}),
+          ...(senderName ? { sender_name: senderName } : {}),
+        },
+      });
+      if (fbErr) return jsonResponse({ error: fbErr.message }, 500);
+      return jsonResponse({ ok: true });
+    }
+
+    // If password / riddle protected, DO NOT expose content, media, or consume a view yet
     if (letter.password_hash) {
+      const isRiddle =
+        letter.design_config?.lockMode === 'riddle' &&
+        Boolean(letter.design_config?.riddleQuestion?.trim());
       return jsonResponse({
         requiresPassword: true,
         letterMeta: {
@@ -90,6 +138,9 @@ Deno.serve(async (req) => {
           recipient_name: letter.recipient_name,
           envelopeColor: letter.design_config?.envelopeColor ?? '#8B2E46',
           sealColor: letter.design_config?.sealColor ?? '#C59B48',
+          lockMode: isRiddle ? 'riddle' : 'password',
+          riddleQuestion: isRiddle ? letter.design_config.riddleQuestion : null,
+          riddleHint: isRiddle ? letter.design_config.riddleHint || null : null,
         },
       });
     }

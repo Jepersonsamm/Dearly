@@ -165,20 +165,28 @@ export function PostageStamp({
 export function PolaroidPhoto({
   src,
   alt,
+  caption,
   index = 0,
   onError,
+  onClick,
 }: {
   src: string;
   alt: string;
+  caption?: string;
   index?: number;
   onError?: () => void;
+  onClick?: () => void;
 }) {
   const tilt = index % 2 === 0 ? '-rotate-1' : 'rotate-1';
   const tapeColor = index % 2 === 0 ? 'bg-[#E8C5C8]/80' : 'bg-[#D6E2D7]/85';
+  const displayCaption = caption?.trim() || '';
 
   return (
     <figure
-      className={`relative rounded-md border border-[#EAE0D2] bg-white p-2.5 pb-6 shadow-md transition-transform duration-200 hover:rotate-0 ${tilt}`}
+      onClick={onClick}
+      className={`relative rounded-md border border-[#EAE0D2] bg-white p-2.5 pb-6 shadow-md transition-transform duration-200 hover:rotate-0 ${tilt} ${
+        onClick ? 'cursor-zoom-in' : ''
+      }`}
     >
       <span
         aria-hidden="true"
@@ -186,13 +194,13 @@ export function PolaroidPhoto({
       />
       <img
         src={src}
-        alt={alt}
+        alt={displayCaption || alt}
         onError={onError}
         className="h-44 w-full rounded-xs object-cover sm:h-48"
       />
-      {alt && (
-        <figcaption className="mt-2 truncate text-center font-['Caveat'] text-base text-[#5A4A4E]">
-          {alt.replace(/\.[^.]+$/, '')}
+      {displayCaption && (
+        <figcaption className="mt-2 line-clamp-2 text-center font-['Caveat'] text-base leading-snug text-[#5A4A4E]">
+          {displayCaption}
         </figcaption>
       )}
     </figure>

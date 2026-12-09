@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, Hourglass, Lock, MailX, Sparkles } from 'lucide-react';
+import { CalendarClock, HelpCircle, Hourglass, Lightbulb, Lock, MailX, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/utils';
 import { PublicLetterResponse } from '@/types';
@@ -26,6 +26,7 @@ export function PublicLetterPage() {
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [payload, setPayload] = useState<PublicLetterResponse | null>(null);
   const [password, setPassword] = useState('');
+  const [showHint, setShowHint] = useState(false);
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -87,7 +88,16 @@ export function PublicLetterPage() {
     } catch (err) {
       const msg = (err as Error).message;
       if (msg === 'invalid_password') {
-        setUnlockError(t('recipient.wrongPassword'));
+        const isRiddle =
+          payload?.letterMeta?.lockMode === 'riddle' &&
+          Boolean(payload.letterMeta.riddleQuestion);
+        setUnlockError(
+          isRiddle
+            ? lang === 'en'
+              ? 'Hmm, not quite right yet. Try recalling again!'
+              : 'Jawaban belum tepat. Coba ingat-ingat lagi ya!'
+            : t('recipient.wrongPassword')
+        );
       } else if (msg === 'too_many_attempts') {
         setUnlockError(t('recipient.tooManyAttempts'));
       } else {
@@ -217,14 +227,18 @@ export function PublicLetterPage() {
   }
 
   if (payload.requiresPassword) {
+    const isRiddle =
+      payload.letterMeta?.lockMode === 'riddle' &&
+      Boolean(payload.letterMeta?.riddleQuestion);
+
     return (
       <div className="mx-auto flex min-h-[75vh] max-w-md items-center px-4 py-12">
-        <div className="w-full rounded-3xl border border-[#E5D7C6] bg-white p-8 text-center shadow-lg">
+        <div className="w-full rounded-3xl border border-[#E5D7C6] bg-[#FFFDF8] p-8 text-center shadow-lg">
           <div
             className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-sm"
             style={{ backgroundColor: payload.letterMeta?.envelopeColor || '#8B2E46' }}
           >
-            <Lock className="h-6 w-6" />
+            {isRiddle ? <HelpCircle className="h-6 w-6" /> : <Lock className="h-6 w-6" />}
           </div>
           {payload.letterMeta?.recipient_name && (
             <p className="font-['Caveat'] text-2xl text-[#8B2E46]">
@@ -232,9 +246,46 @@ export function PublicLetterPage() {
             </p>
           )}
           <h1 className="mt-1 font-serif text-xl font-bold text-[#2C1E21]">
-            {t('recipient.lockedTitle')}
+            {isRiddle
+              ? lang === 'en'
+                ? 'Memory Question to Unlock'
+                : 'Pertanyaan Kenangan Pembuka Amplop'
+              : t('recipient.lockedTitle')}
           </h1>
-          <p className="mt-1.5 text-xs text-[#6E5D60]">{t('recipient.lockedSubtitle')}</p>
+          <p className="mt-1.5 text-xs text-[#6E5D60]">
+            {isRiddle
+              ? lang === 'en'
+                ? 'Answer this little memory question from the sender to break the seal.'
+                : 'Jawab pertanyaan spesial dari pengirim ini untuk membuka segel amplop.'
+              : t('recipient.lockedSubtitle')}
+          </p>
+
+          {isRiddle && payload.letterMeta?.riddleQuestion && (
+            <div className="mt-4 rounded-2xl border border-[#E5D7C6] bg-white p-4 text-center shadow-2xs">
+              <p className="font-serif text-base font-semibold italic text-[#2C1E21]">
+                “{payload.letterMeta.riddleQuestion}”
+              </p>
+              {payload.letterMeta.riddleHint && (
+                <div className="mt-2.5">
+                  {showHint ? (
+                    <p className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-800">
+                      <Lightbulb className="h-3 w-3 shrink-0" />
+                      {payload.letterMeta.riddleHint}
+                    </p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowHint(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B2E46] hover:underline"
+                    >
+                      <Lightbulb className="h-3 w-3" />
+                      {lang === 'en' ? 'Need a hint?' : 'Lihat petunjuk (hint)'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {unlockError && (
             <div className="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
@@ -244,11 +295,17 @@ export function PublicLetterPage() {
 
           <form onSubmit={handleUnlock} className="mt-5 space-y-3">
             <input
-              type="password"
+              type={isRiddle ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={t('recipient.passwordPlaceholder')}
-              className="w-full rounded-xl border border-[#DFD3C3] px-3.5 py-2.5 text-center text-sm focus:border-[#8B2E46] focus:outline-none"
+              placeholder={
+                isRiddle
+                  ? lang === 'en'
+                    ? 'Write your answer...'
+                    : 'Tulis jawabanmu di sini...'
+                  : t('recipient.passwordPlaceholder')
+              }
+              className="w-full rounded-xl border border-[#DFD3C3] bg-white px-3.5 py-2.5 text-center text-sm focus:border-[#8B2E46] focus:outline-none"
               autoFocus
             />
             <button
@@ -276,6 +333,9 @@ export function PublicLetterPage() {
       musicTrack={payload.musicTrack}
       onOpened={() => token && api.logPublicEvent(token, 'envelope_opened')}
       onAudioPlayed={() => token && api.logPublicEvent(token, 'audio_played')}
+      onSendFeedback={
+        token ? (fb) => api.sendRecipientFeedback(token, fb) : undefined
+      }
     />
   );
 }

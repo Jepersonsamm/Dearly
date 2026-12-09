@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: letter, error: fetchErr } = await adminClient
       .from('letters')
-      .select('id, user_id, status')
+      .select('id, user_id, status, design_config')
       .eq('id', letterId)
       .single();
 
@@ -35,7 +35,13 @@ Deno.serve(async (req) => {
 
     const rawToken = generateShareToken(24);
     const shareTokenHash = await sha256Hex(rawToken);
-    const passwordHash = password ? await hashPassword(String(password)) : null;
+    const isRiddle = letter.design_config?.lockMode === 'riddle';
+    const normalizedSecret = password
+      ? isRiddle
+        ? String(password).trim().toLowerCase()
+        : String(password)
+      : '';
+    const passwordHash = normalizedSecret ? await hashPassword(normalizedSecret) : null;
 
     const now = new Date();
     const scheduleDate = scheduledAt ? new Date(scheduledAt) : null;

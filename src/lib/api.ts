@@ -476,6 +476,32 @@ export const api = {
     }).catch(() => {});
   },
 
+  async sendRecipientFeedback(
+    token: string,
+    payload: {
+      type: 'recipient_reaction' | 'recipient_reply';
+      emoji?: string;
+      message?: string;
+      senderName?: string;
+    }
+  ): Promise<void> {
+    if (!supabase) return demoStore.sendRecipientFeedback(token, payload);
+    if (token === 'demo-love-letter') return;
+    const { data, error } = await supabase.functions.invoke('get-public-letter', {
+      body: {
+        token,
+        eventType: payload.type,
+        emoji: payload.emoji,
+        message: payload.message,
+        senderName: payload.senderName,
+      },
+    });
+    if (error) throw new Error(await extractFunctionError(error));
+    if ((data as { error?: string })?.error) {
+      throw new Error((data as { error: string }).error);
+    }
+  },
+
   async listPlans(): Promise<SubscriptionPlan[]> {
     if (!supabase) return demoStore.listPlans();
     const { data, error } = await supabase

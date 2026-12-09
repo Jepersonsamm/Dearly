@@ -18,7 +18,9 @@ export type LetterEventType =
   | 'envelope_opened'
   | 'letter_viewed'
   | 'audio_played'
-  | 'password_failed';
+  | 'password_failed'
+  | 'recipient_reaction'
+  | 'recipient_reply';
 
 export type PaperStyle =
   | 'paper-cream'
@@ -67,6 +69,10 @@ export interface LetterDesignConfig {
   isPlusEdition?: boolean;
   musicVolume?: number;
   stickers?: LetterSticker[];
+  photoCaptions?: Record<string, string>;
+  lockMode?: 'password' | 'riddle';
+  riddleQuestion?: string;
+  riddleHint?: string;
 }
 
 export interface Profile {
@@ -211,6 +217,9 @@ export interface PublicLetterResponse {
     recipient_name: string;
     envelopeColor: string;
     sealColor: string;
+    lockMode?: 'password' | 'riddle';
+    riddleQuestion?: string | null;
+    riddleHint?: string | null;
   };
   letter?: {
     id: string;

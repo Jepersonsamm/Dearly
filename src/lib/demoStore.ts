@@ -920,7 +920,13 @@ export const demoStore = {
 
     const rawToken = generateRandomToken(20);
     const tokenHash = await sha256Hex(rawToken);
-    const passwordHash = params.password ? await hashPasswordLocal(params.password) : null;
+    const isRiddle = letter.design_config.lockMode === 'riddle';
+    const normalizedSecret = params.password
+      ? isRiddle
+        ? params.password.trim().toLowerCase()
+        : params.password
+      : '';
+    const passwordHash = normalizedSecret ? await hashPasswordLocal(normalizedSecret) : null;
 
     const now = new Date();
     const scheduleDate = params.scheduledAt ? new Date(params.scheduledAt) : null;
@@ -992,6 +998,9 @@ export const demoStore = {
     }
 
     if (letter.password_hash) {
+      const isRiddle =
+        letter.design_config.lockMode === 'riddle' &&
+        Boolean(letter.design_config.riddleQuestion?.trim());
       return {
         requiresPassword: true,
         letterMeta: {
@@ -1000,6 +1009,9 @@ export const demoStore = {
           recipient_name: letter.recipient_name,
           envelopeColor: letter.design_config.envelopeColor,
           sealColor: letter.design_config.sealColor,
+          lockMode: isRiddle ? 'riddle' : 'password',
+          riddleQuestion: isRiddle ? letter.design_config.riddleQuestion : null,
+          riddleHint: isRiddle ? letter.design_config.riddleHint || null : null,
         },
       };
     }
@@ -1053,7 +1065,11 @@ export const demoStore = {
     if (!letter) throw new Error('not_found');
     if (!letter.password_hash) throw new Error('not_password_protected');
 
-    const ok = await verifyPasswordLocal(password, letter.password_hash);
+    const candidate =
+      letter.design_config.lockMode === 'riddle'
+        ? password.trim().toLowerCase()
+        : password;
+    const ok = await verifyPasswordLocal(candidate, letter.password_hash);
     if (!ok) throw new Error('invalid_password');
 
     if (letter.max_views !== null && letter.view_count >= letter.max_views) {
@@ -1100,6 +1116,34 @@ export const demoStore = {
       media,
       musicTrack,
     };
+  },
+
+  async sendRecipientFeedback(
+    token: string,
+    payload: {
+      type: 'recipient_reaction' | 'recipient_reply';
+      emoji?: string;
+      message?: string;
+      senderName?: string;
+    }
+  ): Promise<void> {
+    if (token === 'demo-love-letter') return;
+    const db = await getDb();
+    const tokenHash = await sha256Hex(token);
+    const letter = db.letters.find((l) => l.share_token_hash === tokenHash);
+    if (!letter) throw new Error('not_found');
+    db.letterEvents.push({
+      id: `evt-${crypto.randomUUID()}`,
+      letter_id: letter.id,
+      event_type: payload.type,
+      metadata: {
+        ...(payload.emoji ? { emoji: payload.emoji } : {}),
+        ...(payload.message ? { message: payload.message.trim().slice(0, 280) } : {}),
+        ...(payload.senderName ? { sender_name: payload.senderName.trim().slice(0, 40) } : {}),
+      },
+      created_at: new Date().toISOString(),
+    });
+    saveDb(db);
   },
 
   async logPublicEvent(token: string, eventType: 'envelope_opened' | 'audio_played' | 'letter_viewed') {

@@ -10,6 +10,7 @@ import {
   Eye,
   Flower2,
   Heart,
+  HelpCircle,
   ImagePlus,
   Lock,
   Mail,
@@ -576,6 +577,16 @@ export function LetterEditorPage() {
 
   const handlePublish = async () => {
     if (!profile) return;
+    if (designConfig.lockMode === 'riddle') {
+      if (!designConfig.riddleQuestion?.trim()) {
+        setEditorError('Tuliskan pertanyaan kenangan terlebih dahulu.');
+        return;
+      }
+      if (!linkPassword.trim() && !letterRecord?.has_password) {
+        setEditorError('Tuliskan jawaban untuk pertanyaan kenangan tersebut.');
+        return;
+      }
+    }
     setPublishing(true);
     try {
       const activeId = await ensureLetterCreated();
@@ -1449,23 +1460,45 @@ export function LetterEditorPage() {
                     </div>
 
                     {photos.length > 0 && (
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         {photos.map((p) => (
-                          <div key={p.id} className="group relative overflow-hidden rounded-xl border">
-                            {p.signedUrl && (
-                              <img
-                                src={p.signedUrl}
-                                alt={p.original_filename}
-                                className="h-20 w-full object-cover"
-                              />
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMedia(p)}
-                              className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-rose-600"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                          <div
+                            key={p.id}
+                            className="overflow-hidden rounded-xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-2"
+                          >
+                            <div className="group relative overflow-hidden rounded-lg">
+                              {p.signedUrl && (
+                                <img
+                                  src={p.signedUrl}
+                                  alt={p.original_filename}
+                                  className="h-24 w-full object-cover"
+                                />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMedia(p)}
+                                className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1 text-white hover:bg-rose-600"
+                                title="Hapus foto"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={designConfig.photoCaptions?.[p.id] ?? ''}
+                              onChange={(e) =>
+                                setDesignConfig((prev) => ({
+                                  ...prev,
+                                  photoCaptions: {
+                                    ...(prev.photoCaptions ?? {}),
+                                    [p.id]: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="Tulis caption kenangan (opsional)..."
+                              className="mt-2 w-full rounded-lg border border-[#DFD4C7] bg-white px-2.5 py-1.5 text-[11px] text-[#261B1E] focus:border-[#7A2840] focus:outline-none"
+                            />
                           </div>
                         ))}
                       </div>
@@ -1582,17 +1615,122 @@ export function LetterEditorPage() {
 
               {activeTab === 'share' && (
                 <div className="space-y-4 text-xs">
-                  <div>
-                    <label className="mb-1 block font-semibold text-[#261B1E]">
-                      {t('editor.linkPassword')}
+                  {/* Lock Mode: None / Password / Memory Riddle */}
+                  <div className="rounded-2xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-3.5">
+                    <label className="mb-2 block font-semibold text-[#261B1E]">
+                      Kunci Pembuka Amplop
                     </label>
-                    <input
-                      type="password"
-                      value={linkPassword}
-                      onChange={(e) => setLinkPassword(e.target.value)}
-                      placeholder="Kosongkan jika tanpa password"
-                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2"
-                    />
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'none', label: 'Tanpa Kunci' },
+                          { id: 'password', label: 'Password' },
+                          { id: 'riddle', label: 'Kuis Kenangan' },
+                        ] as const
+                      ).map((opt) => {
+                        const currentMode =
+                          designConfig.lockMode === 'riddle'
+                            ? 'riddle'
+                            : linkPassword || designConfig.lockMode === 'password'
+                              ? 'password'
+                              : 'none';
+                        const active = currentMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              if (opt.id === 'none') {
+                                setLinkPassword('');
+                                setDesignConfig((prev) => ({
+                                  ...prev,
+                                  lockMode: undefined,
+                                }));
+                              } else {
+                                setDesignConfig((prev) => ({
+                                  ...prev,
+                                  lockMode: opt.id,
+                                }));
+                              }
+                            }}
+                            className={`rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition ${
+                              active
+                                ? 'border-[#7A2840] bg-[#7A2840] text-white shadow-xs'
+                                : 'border-[#DFD4C7] bg-white text-[#5A4A4E] hover:border-[#7A2840]/50'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {designConfig.lockMode === 'riddle' ? (
+                      <div className="mt-3 space-y-2.5">
+                        <div>
+                          <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#5A4A4E]">
+                            <HelpCircle className="h-3 w-3 text-[#7A2840]" />
+                            Pertanyaan Kenangan
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={140}
+                            value={designConfig.riddleQuestion ?? ''}
+                            onChange={(e) =>
+                              setDesignConfig((prev) => ({
+                                ...prev,
+                                riddleQuestion: e.target.value,
+                              }))
+                            }
+                            placeholder="Misal: Di kafe mana pertama kali kita ketemu?"
+                            className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-[#5A4A4E]">
+                            Jawaban Benar <span className="font-normal text-[#8C7A7D]">(huruf besar/kecil bebas)</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={linkPassword}
+                            onChange={(e) => setLinkPassword(e.target.value)}
+                            placeholder="Misal: Kopi Tuku"
+                            className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-[#5A4A4E]">
+                            Petunjuk / Hint <span className="font-normal text-[#8C7A7D]">(opsional)</span>
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={designConfig.riddleHint ?? ''}
+                            onChange={(e) =>
+                              setDesignConfig((prev) => ({
+                                ...prev,
+                                riddleHint: e.target.value,
+                              }))
+                            }
+                            placeholder="Misal: Dekat stasiun MRT Blok M..."
+                            className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2"
+                          />
+                        </div>
+                      </div>
+                    ) : (linkPassword || designConfig.lockMode === 'password') ? (
+                      <div className="mt-3">
+                        <label className="mb-1 block text-[11px] font-semibold text-[#5A4A4E]">
+                          {t('editor.linkPassword')}
+                        </label>
+                        <input
+                          type="password"
+                          value={linkPassword}
+                          onChange={(e) => setLinkPassword(e.target.value)}
+                          placeholder="Masukkan password pembuka surat"
+                          className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2"
+                        />
+                      </div>
+                    ) : null}
                   </div>
 
                   <div>
@@ -1872,25 +2010,36 @@ export function LetterEditorPage() {
                   {/* Attached Media Preview: Polaroid Washi-Tape for Plus, Clean Grid for Free */}
                   {photos.length > 0 && (
                     <div className="mt-7 grid gap-5 sm:grid-cols-2">
-                      {photos.map((photo, idx) =>
-                        photo.signedUrl ? (
+                      {photos.map((photo, idx) => {
+                        const customCaption = designConfig.photoCaptions?.[photo.id]?.trim();
+                        return photo.signedUrl ? (
                           isPlus || designConfig.isPlusEdition ? (
                             <PolaroidPhoto
                               key={photo.id}
                               src={photo.signedUrl}
                               alt={photo.original_filename || 'Kenangan'}
+                              caption={customCaption}
                               index={idx}
                             />
                           ) : (
-                            <img
+                            <figure
                               key={photo.id}
-                              src={photo.signedUrl}
-                              alt={photo.original_filename}
-                              className="h-36 w-full rounded-lg border border-[#EAE0D2] object-cover shadow-xs"
-                            />
+                              className="overflow-hidden rounded-xl border border-[#EAE0D2] bg-white p-2 shadow-xs"
+                            >
+                              <img
+                                src={photo.signedUrl}
+                                alt={customCaption || photo.original_filename}
+                                className="h-36 w-full rounded-lg object-cover"
+                              />
+                              {customCaption && (
+                                <figcaption className="mt-1.5 text-center font-['Caveat'] text-base text-[#5A4A4E]">
+                                  {customCaption}
+                                </figcaption>
+                              )}
+                            </figure>
                           )
-                        ) : null
-                      )}
+                        ) : null;
+                      })}
                     </div>
                   )}
 

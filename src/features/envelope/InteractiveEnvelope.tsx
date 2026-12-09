@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import {
+  Check,
   Flower2,
   Heart,
   Leaf,
   Mail,
+  MessageCircleHeart,
   Mic,
   Music,
   Pause,
   Play,
   Printer,
+  Send,
   Sparkles,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { sanitizeLetterHtml } from '@/lib/sanitize';
@@ -37,7 +42,21 @@ interface InteractiveEnvelopeProps {
   musicTrack?: MusicTrack | null;
   onOpened?: () => void;
   onAudioPlayed?: () => void;
+  onSendFeedback?: (payload: {
+    type: 'recipient_reaction' | 'recipient_reply';
+    emoji?: string;
+    message?: string;
+    senderName?: string;
+  }) => Promise<void>;
 }
+
+const REACTION_OPTIONS = [
+  { emoji: '❤️', labelId: 'Tersentuh', labelEn: 'Touched' },
+  { emoji: '🥺', labelId: 'Terharu', labelEn: 'Moved' },
+  { emoji: '🥰', labelId: 'Sayang', labelEn: 'Loved' },
+  { emoji: '🎉', labelId: 'Ikut Senang', labelEn: 'So Happy' },
+  { emoji: '🙏', labelId: 'Terima Kasih', labelEn: 'Thankful' },
+];
 
 function isLightHex(hex: string): boolean {
   const clean = hex.replace('#', '');
@@ -201,14 +220,24 @@ export function InteractiveEnvelope({
   musicTrack = null,
   onOpened,
   onAudioPlayed,
+  onSendFeedback,
 }: InteractiveEnvelopeProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language === 'en';
   const prefersReducedMotion = useReducedMotion();
   const [stage, setStage] = useState<'sealed' | 'opening' | 'open'>('sealed');
   const [skipAnimation, setSkipAnimation] = useState(Boolean(prefersReducedMotion));
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicVolume, setMusicVolume] = useState(designConfig.musicVolume ?? 0.45);
   const [mediaError, setMediaError] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; caption: string } | null>(null);
+
+  const [selectedEmoji, setSelectedEmoji] = useState<string | null>(null);
+  const [replyName, setReplyName] = useState(recipientName || '');
+  const [replyMessage, setReplyMessage] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [replySent, setReplySent] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -255,6 +284,51 @@ export function InteractiveEnvelope({
     if (!useTypewriter || typingDone) return cleanHtml;
     return sliceHtmlByChars(cleanHtml, typedChars).html;
   }, [cleanHtml, useTypewriter, typingDone, typedChars]);
+
+  useEffect(() => {
+    if (!lightboxPhoto) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxPhoto(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxPhoto]);
+
+  const handleSelectReaction = async (emoji: string) => {
+    if (!onSendFeedback || selectedEmoji === emoji) return;
+    setSelectedEmoji(emoji);
+    setFeedbackError(null);
+    try {
+      await onSendFeedback({
+        type: 'recipient_reaction',
+        emoji,
+        senderName: replyName.trim() || recipientName || undefined,
+      });
+    } catch (err) {
+      setFeedbackError((err as Error).message);
+    }
+  };
+
+  const handleSubmitReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSendFeedback || !replyMessage.trim()) return;
+    setSendingReply(true);
+    setFeedbackError(null);
+    try {
+      await onSendFeedback({
+        type: 'recipient_reply',
+        emoji: selectedEmoji || undefined,
+        message: replyMessage.trim(),
+        senderName: replyName.trim() || recipientName || undefined,
+      });
+      setReplySent(true);
+      setReplyMessage('');
+    } catch (err) {
+      setFeedbackError((err as Error).message);
+    } finally {
+      setSendingReply(false);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -579,34 +653,53 @@ export function InteractiveEnvelope({
                   </div>
                 )}
 
-                {/* Photos: Polaroid Washi-Tape for Plus, Clean Cards for Free */}
+                {/* Photos: Polaroid Washi-Tape for Plus, Clean Cards for Free (click to zoom) */}
                 {photos.length > 0 && (
                   <div className="mt-8 grid gap-6 sm:grid-cols-2">
-                    {photos.map((photo, idx) =>
-                      photo.signedUrl ? (
+                    {photos.map((photo, idx) => {
+                      const customCaption = designConfig.photoCaptions?.[photo.id]?.trim() || '';
+                      return photo.signedUrl ? (
                         isLuxury ? (
                           <PolaroidPhoto
                             key={photo.id}
                             src={photo.signedUrl}
                             alt={photo.original_filename || 'Kenangan'}
+                            caption={customCaption}
                             index={idx}
                             onError={() => setMediaError(true)}
+                            onClick={() =>
+                              setLightboxPhoto({
+                                src: photo.signedUrl!,
+                                caption: customCaption,
+                              })
+                            }
                           />
                         ) : (
                           <figure
                             key={photo.id}
-                            className="overflow-hidden rounded-xl border border-black/10 bg-white/60 p-2 shadow-xs"
+                            onClick={() =>
+                              setLightboxPhoto({
+                                src: photo.signedUrl!,
+                                caption: customCaption,
+                              })
+                            }
+                            className="cursor-zoom-in overflow-hidden rounded-xl border border-black/10 bg-white/75 p-2 shadow-xs transition hover:shadow-md"
                           >
                             <img
                               src={photo.signedUrl}
-                              alt={photo.original_filename || 'Letter photo'}
+                              alt={customCaption || photo.original_filename || 'Letter photo'}
                               className="h-48 w-full rounded-lg object-cover"
                               onError={() => setMediaError(true)}
                             />
+                            {customCaption && (
+                              <figcaption className="mt-2 text-center font-['Caveat'] text-base text-[#5A4A4E]">
+                                {customCaption}
+                              </figcaption>
+                            )}
                           </figure>
                         )
-                      ) : null
-                    )}
+                      ) : null;
+                    })}
                   </div>
                 )}
 
@@ -683,7 +776,159 @@ export function InteractiveEnvelope({
                 })}
               </button>
             </div>
+
+            {/* Recipient Emoji Reactions & Short Reply (No Login Required) */}
+            {onSendFeedback && (
+              <section className="mt-6 rounded-3xl border border-[#E5D7C6] bg-[#FFFDF8] p-6 shadow-sm print:hidden">
+                <div className="flex items-center justify-center gap-2 text-center">
+                  <MessageCircleHeart className="h-4 w-4 text-[#8B2E46]" />
+                  <h3 className="font-serif text-base font-bold text-[#2C1E21]">
+                    {isEn ? 'Send a Reaction or Quick Reply' : 'Kirim Reaksi & Balasan Singkat'}
+                  </h3>
+                </div>
+                <p className="mt-1 text-center text-xs text-[#6E5D60]">
+                  {isEn
+                    ? 'Let the sender know how this letter made you feel (no account needed)'
+                    : 'Beri tahu pengirim perasaanmu setelah membaca surat ini (tanpa perlu login)'}
+                </p>
+
+                {/* Emoji Reaction Pills */}
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {REACTION_OPTIONS.map((item) => {
+                    const active = selectedEmoji === item.emoji;
+                    return (
+                      <button
+                        key={item.emoji}
+                        type="button"
+                        onClick={() => handleSelectReaction(item.emoji)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? 'scale-105 border-[#8B2E46] bg-[#8B2E46]/10 text-[#8B2E46] shadow-xs'
+                            : 'border-[#DFD3C3] bg-white text-[#5C4B4E] hover:border-[#8B2E46]/50'
+                        }`}
+                      >
+                        <span className="text-base leading-none">{item.emoji}</span>
+                        <span>{isEn ? item.labelEn : item.labelId}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {feedbackError && (
+                  <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-center text-xs text-rose-700">
+                    {feedbackError}
+                  </p>
+                )}
+
+                {replySent ? (
+                  <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-center">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                      <Check className="h-4 w-4" />
+                      {isEn
+                        ? 'Your reply has been delivered to the sender!'
+                        : 'Balasanmu sudah terkirim ke pembuat surat!'}
+                    </p>
+                    <div className="mt-2">
+                      <Link
+                        to="/"
+                        className="text-xs font-semibold text-[#8B2E46] underline underline-offset-4 hover:text-[#6D2135]"
+                      >
+                        {isEn
+                          ? 'Send your own digital envelope letter on Dearly →'
+                          : 'Kirim surat balasanmu sendiri dengan amplop digital di Dearly →'}
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmitReply} className="mt-4 space-y-2.5">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={replyName}
+                        onChange={(e) => setReplyName(e.target.value)}
+                        placeholder={isEn ? 'Your name (optional)' : 'Namamu (opsional)'}
+                        className=" rounded-xl border border-[#DFD3C3] bg-white px-3 py-2 text-xs text-[#2C1E21] focus:border-[#8B2E46] focus:outline-none sm:w-44"
+                      />
+                      <input
+                        type="text"
+                        maxLength={280}
+                        value={replyMessage}
+                        onChange={(e) => setReplyMessage(e.target.value)}
+                        placeholder={
+                          isEn
+                            ? 'Write a short heartfelt reply (max 280 chars)...'
+                            : 'Tulis balasan singkat penuh kesan (maks. 280 karakter)...'
+                        }
+                        className="flex-1 rounded-xl border border-[#DFD3C3] bg-white px-3 py-2 text-xs text-[#2C1E21] focus:border-[#8B2E46] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sendingReply || !replyMessage.trim()}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#8B2E46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6D2135] disabled:opacity-50"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        {sendingReply
+                          ? isEn
+                            ? 'Sending...'
+                            : 'Mengirim...'
+                          : isEn
+                            ? 'Send Reply'
+                            : 'Kirim Balasan'}
+                      </button>
+                    </div>
+                    <p className="text-center text-[11px] text-[#8C7A7D]">
+                      <Link to="/" className="font-semibold text-[#8B2E46] hover:underline">
+                        {isEn
+                          ? 'Or write your own envelope letter on Dearly →'
+                          : 'Atau buat surat balasanmu sendiri di Dearly →'}
+                      </Link>
+                    </p>
+                  </form>
+                )}
+              </section>
+            )}
           </motion.article>
+        )}
+      </AnimatePresence>
+
+      {/* Full-Screen Photo Lightbox */}
+      <AnimatePresence>
+        {lightboxPhoto && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightboxPhoto(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs print:hidden"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-h-[90vh] max-w-2xl overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:p-4"
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                aria-label="Close photo"
+                className="absolute right-5 top-5 z-10 rounded-full bg-black/60 p-1.5 text-white transition hover:bg-black/80"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              <img
+                src={lightboxPhoto.src}
+                alt={lightboxPhoto.caption || 'Kenangan'}
+                className="max-h-[75vh] w-full rounded-xl object-contain"
+              />
+              {lightboxPhoto.caption && (
+                <p className="mt-3 text-center font-['Caveat'] text-xl text-[#2C1E21]">
+                  {lightboxPhoto.caption}
+                </p>
+              )}
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

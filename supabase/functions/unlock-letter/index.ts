@@ -83,7 +83,11 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'too_many_attempts' }, 429);
     }
 
-    const valid = await verifyPassword(String(password), letter.password_hash);
+    const candidateSecret =
+      letter.design_config?.lockMode === 'riddle'
+        ? String(password).trim().toLowerCase()
+        : String(password);
+    const valid = await verifyPassword(candidateSecret, letter.password_hash);
     if (!valid) {
       recordMemoryFailure(rateKey, now);
       // Best-effort DB audit (silently ignored if migration adding password_failed is not yet applied)
