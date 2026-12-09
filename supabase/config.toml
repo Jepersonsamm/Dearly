@@ -22,6 +22,10 @@ additional_redirect_urls = ["https://localhost:5173"]
 jwt_expiry = 3600
 enable_signup = true
 
+[auth.email.template.recovery]
+subject = "Reset Password Akun Dearly Anda"
+content_path = "./supabase/templates/recovery.html"
+
 [storage]
 enabled = true
 file_size_limit = "25MiB"

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reset Password Akun Dearly</title>
+</head>
+<body style="margin:0; padding:0; background-color:#FAF6F0; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#2C1E21;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FAF6F0; padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <!-- Main Card -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#FFFDF9; border:1px solid #E5D7C6; border-radius:20px; overflow:hidden; box-shadow:0 8px 28px rgba(44,30,33,0.06);">
+          
+          <!-- Top Accent Bar -->
+          <tr>
+            <td style="height:6px; background:linear-gradient(90deg, #8B2E46 0%, #C59B48 100%); font-size:0; line-height:0;">&nbsp;</td>
+          </tr>
+
+          <!-- Header / Brand -->
+          <tr>
+            <td align="center" style="padding:32px 32px 16px 32px;">
+              <div style="display:inline-block; width:48px; height:48px; line-height:48px; border-radius:999px; background-color:#8B2E46; color:#FFFDF9; font-family:Georgia, 'Times New Roman', serif; font-size:22px; font-weight:bold; text-align:center; border:2px solid #C59B48;">
+                D
+              </div>
+              <p style="margin:12px 0 2px 0; font-family:Georgia, 'Times New Roman', serif; font-size:22px; font-weight:bold; color:#8B2E46; letter-spacing:0.4px;">
+                Dearly
+              </p>
+              <p style="margin:0; font-size:12px; color:#8C6821; font-style:italic; letter-spacing:0.3px;">
+                A little letter, a lot of feelings.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Divider -->
+          <tr>
+            <td style="padding:0 32px;">
+              <div style="height:1px; background-color:#EFE4D6;"></div>
+            </td>
+          </tr>
+
+          <!-- Body Content -->
+          <tr>
+            <td style="padding:28px 32px 24px 32px;">
+              <h1 style="margin:0 0 14px 0; font-family:Georgia, 'Times New Roman', serif; font-size:22px; line-height:1.35; color:#2C1E21; text-align:center;">
+                Atur Ulang Password Anda
+              </h1>
+
+              <p style="margin:0 0 14px 0; font-size:15px; line-height:1.65; color:#4A3B3E;">
+                Halo,
+              </p>
+              <p style="margin:0 0 20px 0; font-size:15px; line-height:1.65; color:#4A3B3E;">
+                Kami menerima permintaan untuk mengatur ulang password akun <strong>Dearly</strong> yang terdaftar dengan alamat email <strong>{{ .Email }}</strong>.
+              </p>
+              <p style="margin:0 0 26px 0; font-size:15px; line-height:1.65; color:#4A3B3E;">
+                Klik tombol di bawah ini untuk membuat password baru Anda:
+              </p>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="padding:4px 0 24px 0;">
+                    <a href="{{ .ConfirmationURL }}"
+                       target="_blank"
+                       style="display:inline-block; background-color:#8B2E46; color:#FFFFFF; text-decoration:none; font-size:15px; font-weight:600; padding:14px 32px; border-radius:999px; letter-spacing:0.2px;">
+                      Buat Password Baru
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Security Notice -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FAF6F0; border:1px solid #EAE0D2; border-radius:12px;">
+                <tr>
+                  <td style="padding:14px 16px; font-size:13px; line-height:1.6; color:#6E5D60;">
+                    <strong style="color:#2C1E21;">Catatan Keamanan:</strong> Tautan ini bersifat rahasia dan hanya berlaku sementara. Jika Anda tidak merasa meminta reset password, silakan abaikan email ini — akun dan surat-surat Anda tetap aman.
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Fallback URL -->
+              <p style="margin:22px 0 6px 0; font-size:12px; line-height:1.5; color:#8E7D80;">
+                Jika tombol di atas tidak berfungsi, salin dan tempel tautan berikut ke browser Anda:
+              </p>
+              <p style="margin:0; font-size:11px; line-height:1.5; color:#8B2E46; word-break:break-all;">
+                <a href="{{ .ConfirmationURL }}" style="color:#8B2E46; text-decoration:underline;">{{ .ConfirmationURL }}</a>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#F7F0E6; border-top:1px solid #EAE0D2; padding:18px 32px; text-align:center;">
+              <p style="margin:0 0 4px 0; font-size:12px; color:#6E5D60;">
+                Dikirim dengan hangat oleh <strong style="color:#8B2E46;">Dearly</strong>
+              </p>
+              <p style="margin:0; font-size:11px; color:#8E7D80;">
+                <a href="https://www.senddearly.my.id" style="color:#8E7D80; text-decoration:none;">www.senddearly.my.id</a>
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
