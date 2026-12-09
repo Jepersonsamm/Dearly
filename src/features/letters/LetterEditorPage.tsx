@@ -1681,6 +1681,7 @@ export function LetterEditorPage() {
                   selectedId={selectedStickerId}
                   onSelect={setSelectedStickerId}
                   onMove={handleMoveSticker}
+                  onRemove={handleRemoveSticker}
                 />
                 {(isPlus || designConfig.isPlusEdition) && (
                   <>

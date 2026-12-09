@@ -227,6 +227,7 @@ interface LetterStickersLayerProps {
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onMove?: (id: string, x: number, y: number) => void;
+  onRemove?: (id: string) => void;
 }
 
 export function LetterStickersLayer({
@@ -235,6 +236,7 @@ export function LetterStickersLayer({
   selectedId = null,
   onSelect,
   onMove,
+  onRemove,
 }: LetterStickersLayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef<{ id: string; pointerId: number } | null>(null);
@@ -268,6 +270,14 @@ export function LetterStickersLayer({
               height: `${st.size}px`,
               transform: `translate(-50%, -50%) rotate(${st.rotation}deg)`,
             }}
+            onClick={
+              interactive
+                ? (e) => {
+                    e.stopPropagation();
+                    onSelect?.(st.id);
+                  }
+                : undefined
+            }
             onPointerDown={
               interactive
                 ? (e) => {
@@ -316,6 +326,21 @@ export function LetterStickersLayer({
             title={interactive ? 'Geser untuk memindahkan stiker' : undefined}
           >
             <StickerGraphic stickerId={st.stickerId} />
+            {isSelected && onRemove && (
+              <button
+                type="button"
+                aria-label="Hapus stiker"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemove(st.id);
+                }}
+                className="absolute -right-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-600 text-[11px] font-bold leading-none text-white shadow-md hover:bg-rose-700"
+                title="Hapus stiker"
+              >
+                ×
+              </button>
+            )}
           </div>
         );
       })}
