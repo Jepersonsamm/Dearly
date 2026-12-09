@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Crown, Heart, Lock, PenLine } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getOccasionSample } from '@/lib/occasions';
 import { decodeUrlParam, encodeUrlParam } from '@/lib/urlParam';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -45,6 +46,7 @@ export function TemplatePreviewPage() {
   const template = templates.find((tpl) => tpl.id === id);
   const isPlus = isPlusSubscription(subscription);
   const isEn = i18n.language === 'en';
+  const sample = getOccasionSample(template?.category, isEn);
 
   const handleUseTemplate = () => {
     if (!template) return;
@@ -223,49 +225,14 @@ export function TemplatePreviewPage() {
                 className="text-2xl leading-snug font-medium italic sm:text-[28px]"
                 style={{ fontFamily: template.design_config.fontFamily }}
               >
-                {isEn
-                  ? 'For Madeline, through every twilight we share,'
-                  : 'Untuk Madeline, di setiap senja yang kita lalui,'}
+                {sample.salutation}
               </h2>
 
               {/* Sample Body */}
               <div className="mt-6 space-y-4 text-sm leading-relaxed text-[#3A2C30] sm:text-[15px]">
-                {isEn ? (
-                  <>
-                    <p>
-                      There are days when words feel too brief to hold how calm my heart becomes
-                      whenever I hear your voice. Amid the bustle of the city and passing hours,
-                      your name remains my warmest place to return.
-                    </p>
-                    <p>
-                      Thank you for showing me that love does not only live in grand celebrations—it
-                      lives in morning coffee, holding hands during sudden rain, and quiet laughter
-                      only the two of us understand.
-                    </p>
-                    <p>
-                      May this little letter be a gentle reminder that wherever your steps take you
-                      today, I am always here waiting for you with all my heart.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      Ada hari-hari ketika kata terasa terlalu singkat untuk menampung betapa
-                      tenangnya hatiku setiap kali mendengar suaramu. Di tengah riuhnya kota dan
-                      waktu yang terus berlari, namamu selalu menjadi tempat pulang yang paling
-                      hangat.
-                    </p>
-                    <p>
-                      Terima kasih telah mengajariku bahwa cinta tidak selalu hadir dalam perayaan
-                      besar—ia hidup dalam kopi hangat di pagi hari, genggaman tangan saat hujan
-                      turun tiba-tiba, dan tawa kecil yang hanya kita berdua mengerti.
-                    </p>
-                    <p>
-                      Semoga surat kecil ini menjadi pengingat sederhana bahwa di mana pun
-                      langkahmu pergi hari ini, selalu ada aku yang menunggumu dengan sepenuh hati.
-                    </p>
-                  </>
-                )}
+                {sample.paragraphs.map((paragraph, idx) => (
+                  <p key={idx}>{paragraph}</p>
+                ))}
               </div>
 
               <div className="my-7 h-px w-full bg-[#EAE0D2]" />
@@ -274,9 +241,7 @@ export function TemplatePreviewPage() {
               <div className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row sm:items-end">
                 {template.is_premium ? (
                   <p className="font-['Caveat'] text-base text-[#6E5D60] sm:max-w-xs">
-                    {isEn
-                      ? 'P.S. Don’t forget to play the music while reading this.'
-                      : 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.'}
+                    {sample.postscript}
                   </p>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[11px] text-[#8C7B7E]">

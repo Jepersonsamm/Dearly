@@ -40,7 +40,7 @@ export function AdminDashboardPage() {
   const [editingTemplate, setEditingTemplate] = useState<LetterTemplate | null>(null);
   const [newTplName, setNewTplName] = useState('');
   const [newTplDesc, setNewTplDesc] = useState('');
-  const [newTplCategory, setNewTplCategory] = useState('romantic');
+  const [newTplCategory, setNewTplCategory] = useState('Surat Cinta');
   const [newTplPremium, setNewTplPremium] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export function AdminDashboardPage() {
     setEditingTemplate(null);
     setNewTplName('');
     setNewTplDesc('');
-    setNewTplCategory('romantic');
+    setNewTplCategory('Surat Cinta');
     setNewTplPremium(false);
   };
 
@@ -520,10 +520,14 @@ export function AdminDashboardPage() {
                   onChange={(e) => setNewTplCategory(e.target.value)}
                   className="rounded-xl border border-[#DFD3C3] bg-white px-2.5 py-2 text-xs"
                 >
-                  <option value="romantic">Romantic</option>
+                  <option value="Surat Cinta">Surat Cinta (Romantis)</option>
+                  <option value="Ulang Tahun">Ulang Tahun</option>
+                  <option value="Ucapan Selamat">Ucapan Selamat</option>
+                  <option value="Hari Raya">Hari Raya</option>
+                  <option value="Tahun Baru">Tahun Baru</option>
+                  <option value="Hari Jadi">Hari Jadi (Anniversary)</option>
                   <option value="friendship">Friendship</option>
                   <option value="family">Family</option>
-                  <option value="anniversary">Anniversary</option>
                 </select>
                 <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2C1E21]">
                   <input

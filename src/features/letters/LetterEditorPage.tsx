@@ -27,6 +27,7 @@ import {
 import { api } from '@/lib/api';
 import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { sanitizeLetterHtml, stripHtml } from '@/lib/sanitize';
+import { getOccasionSample } from '@/lib/occasions';
 import { decodeUrlParam, encodeUrlParam } from '@/lib/urlParam';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
@@ -207,12 +208,13 @@ export function LetterEditorPage() {
           setEditorError(`Template "${matchedTpl.name}" khusus untuk paket Dearly Plus.`);
         } else {
           setTemplateId(matchedTpl.id);
+          const occasionSample = getOccasionSample(matchedTpl.category, i18n.language === 'en');
           setDesignConfig((prev) => ({
             ...prev,
             ...matchedTpl.design_config,
             dateLine: prev.dateLine || 'Jakarta, 7 Desember 2026',
-            salutation: prev.salutation || 'Untuk Madeline, di setiap senja yang kita lalui,',
-            closingLine: prev.closingLine || matchedTpl.design_config.signature,
+            salutation: occasionSample.salutation,
+            closingLine: matchedTpl.design_config.signature || occasionSample.closingLine,
             isPlusEdition: isPlus,
             showStamp: isPlus,
             showCorners: isPlus,
@@ -324,19 +326,19 @@ export function LetterEditorPage() {
   };
 
   const handleFillSample = () => {
-    setTitle('Di Setiap Senja yang Kita Lalui');
-    setRecipientName('Madeline');
-    setContent(
-      '<p>Ada hari-hari ketika kata terasa terlalu singkat untuk menampung betapa tenangnya hatiku setiap kali mendengar suaramu. Di tengah riuhnya kota dan waktu yang terus berlari, namamu selalu menjadi tempat pulang yang paling hangat.</p><p>Terima kasih telah mengajariku bahwa cinta hadir dalam hal-hal sederhana: kopi hangat di pagi hari, genggaman tangan saat hujan turun, dan tawa kecil yang hanya kita berdua mengerti.</p>'
-    );
+    const activeTpl = templates.find((x) => x.id === templateId);
+    const sample = getOccasionSample(activeTpl?.category, i18n.language === 'en');
+    setTitle(sample.title);
+    setRecipientName(sample.recipientName);
+    setContent(sample.paragraphs.map((p) => `<p>${p}</p>`).join(''));
     setDesignConfig((prev) => ({
       ...prev,
-      dateLine: 'Jakarta, 7 Desember 2026',
-      salutation: 'Untuk Madeline, di setiap senja yang kita lalui,',
-      closingLine: 'Dengan seluruh rindu dan kasih,',
-      signature: 'Ardian',
+      dateLine: prev.dateLine || 'Jakarta, 9 Desember 2026',
+      salutation: sample.salutation,
+      closingLine: sample.closingLine,
+      signature: sample.signature,
       postscript: isPlus
-        ? 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.'
+        ? sample.postscript
         : (legacyPlusConfigRef.current?.postscript ?? ''),
     }));
   };

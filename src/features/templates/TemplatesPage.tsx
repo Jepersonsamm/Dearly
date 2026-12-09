@@ -1,22 +1,35 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Crown, Eye, Lock, Mail, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import { encodeUrlParam } from '@/lib/urlParam';
+import {
+  OCCASION_FILTERS,
+  OccasionFilter,
+  normalizeOccasionGroup,
+} from '@/lib/occasions';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { CornerOrnaments, PaperGrainOverlay } from '@/components/shared/StationeryDecor';
 
 export function TemplatesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language === 'en';
   const navigate = useNavigate();
   const { profile, subscription } = useAuthStore();
+  const [activeFilter, setActiveFilter] = useState<OccasionFilter>('all');
 
   const { data: templates = [] } = useQuery({
     queryKey: ['templates'],
     queryFn: () => api.listTemplates(false),
   });
+
+  const filteredTemplates =
+    activeFilter === 'all'
+      ? templates
+      : templates.filter((tpl) => normalizeOccasionGroup(tpl.category) === activeFilter);
 
   const isPlus = isPlusSubscription(subscription);
 
@@ -50,8 +63,28 @@ export function TemplatesPage() {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((tpl) => {
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+          {OCCASION_FILTERS.map((f) => {
+            const selected = activeFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setActiveFilter(f.id)}
+                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  selected
+                    ? 'bg-[#7A2840] text-white shadow-xs'
+                    : 'border border-[#DFD4C7] bg-[#FFFDF9] text-[#5A4A4E] hover:border-[#7A2840]/50 hover:text-[#7A2840]'
+                }`}
+              >
+                {isEn ? f.labelEn : f.labelId}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-10 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredTemplates.map((tpl) => {
             const isVintage =
               tpl.design_config.paperStyle === 'paper-vintage' ||
               tpl.design_config.paperStyle === 'paper-midnight';
