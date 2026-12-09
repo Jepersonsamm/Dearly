@@ -53,6 +53,11 @@ import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { QrCodeModal } from '@/components/shared/QrCodeModal';
 import {
+  DateTimePreset,
+  ModernDateTimePicker,
+  isoToLocalValue,
+} from '@/components/shared/ModernDateTimePicker';
+import {
   LetterStickersLayer,
   STICKER_CATALOG,
   StickerGraphic,
@@ -70,6 +75,87 @@ import { formatDate } from '@/lib/utils';
 type ComposeTab = 'compose' | 'media' | 'share';
 
 const SEAL_SWATCHES = ['#8B2E46', '#C59B48', '#4E6557', '#D6A5AC'];
+
+const EXPIRY_PRESETS: DateTimePreset[] = [
+  {
+    labelId: '24 Jam',
+    labelEn: '24 Hours',
+    getDate: () => {
+      const d = new Date(Date.now() + 24 * 3600_000);
+      d.setMinutes(0, 0, 0);
+      return d;
+    },
+  },
+  {
+    labelId: '3 Hari',
+    labelEn: '3 Days',
+    getDate: () => {
+      const d = new Date(Date.now() + 3 * 24 * 3600_000);
+      d.setHours(23, 55, 0, 0);
+      return d;
+    },
+  },
+  {
+    labelId: '7 Hari',
+    labelEn: '7 Days',
+    getDate: () => {
+      const d = new Date(Date.now() + 7 * 24 * 3600_000);
+      d.setHours(23, 55, 0, 0);
+      return d;
+    },
+  },
+  {
+    labelId: '30 Hari',
+    labelEn: '30 Days',
+    getDate: () => {
+      const d = new Date(Date.now() + 30 * 24 * 3600_000);
+      d.setHours(23, 55, 0, 0);
+      return d;
+    },
+  },
+];
+
+const SCHEDULE_PRESETS: DateTimePreset[] = [
+  {
+    labelId: '+1 Jam',
+    labelEn: '+1 Hour',
+    getDate: () => {
+      const d = new Date(Date.now() + 3600_000);
+      d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
+      return d;
+    },
+  },
+  {
+    labelId: 'Malam Ini 20:00',
+    labelEn: 'Tonight 20:00',
+    getDate: () => {
+      const d = new Date();
+      if (d.getHours() >= 20) d.setDate(d.getDate() + 1);
+      d.setHours(20, 0, 0, 0);
+      return d;
+    },
+  },
+  {
+    labelId: 'Tengah Malam 00:00',
+    labelEn: 'Midnight 00:00',
+    getDate: () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      d.setHours(0, 0, 0, 0);
+      return d;
+    },
+  },
+  {
+    labelId: 'Besok 09:00',
+    labelEn: 'Tomorrow 09:00',
+    getDate: () => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      d.setHours(9, 0, 0, 0);
+      return d;
+    },
+  },
+];
 
 export function LetterEditorPage() {
   const { id: rawId } = useParams<{ id: string }>();
@@ -206,8 +292,8 @@ export function LetterEditorPage() {
           if (ltr.last_share_token) {
             setShareUrl(`${window.location.origin}/letter/${ltr.last_share_token}`);
           }
-          if (ltr.expires_at) setExpiresAt(ltr.expires_at.slice(0, 16));
-          if (ltr.scheduled_at) setScheduledAt(ltr.scheduled_at.slice(0, 16));
+          if (ltr.expires_at) setExpiresAt(isoToLocalValue(ltr.expires_at));
+          if (ltr.scheduled_at) setScheduledAt(isoToLocalValue(ltr.scheduled_at));
           if (ltr.max_views) setMaxViews(String(ltr.max_views));
           isLoadedRef.current = true;
         }
@@ -1513,11 +1599,15 @@ export function LetterEditorPage() {
                     <label className="mb-1 block font-semibold text-[#261B1E]">
                       {t('editor.expiresAt')}
                     </label>
-                    <input
-                      type="datetime-local"
+                    <ModernDateTimePicker
                       value={expiresAt}
-                      onChange={(e) => setExpiresAt(e.target.value)}
-                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2"
+                      onChange={setExpiresAt}
+                      placeholder={
+                        i18n.language === 'en'
+                          ? 'No expiry (always active)'
+                          : 'Tanpa batas waktu (aktif terus)'
+                      }
+                      presets={EXPIRY_PRESETS}
                     />
                   </div>
 
@@ -1550,12 +1640,16 @@ export function LetterEditorPage() {
                         </Link>
                       )}
                     </div>
-                    <input
-                      type="datetime-local"
+                    <ModernDateTimePicker
                       disabled={!limits.scheduled_send}
                       value={limits.scheduled_send ? scheduledAt : ''}
-                      onChange={(e) => setScheduledAt(e.target.value)}
-                      className="w-full rounded-xl border border-[#DFD4C7] px-3 py-2 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
+                      onChange={setScheduledAt}
+                      placeholder={
+                        i18n.language === 'en'
+                          ? 'Publish immediately (or pick schedule)'
+                          : 'Terbitkan langsung (atau pilih jadwal)'
+                      }
+                      presets={SCHEDULE_PRESETS}
                     />
                   </div>
 
