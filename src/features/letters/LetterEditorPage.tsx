@@ -14,13 +14,18 @@ import {
   Lock,
   Mail,
   Mic,
+  Minus,
   Music,
   Play,
+  Plus,
   QrCode,
+  RotateCcw,
+  RotateCw,
   Save,
   Send,
   Sparkles,
   Square,
+  Sticker,
   Trash2,
   X,
 } from 'lucide-react';
@@ -37,6 +42,7 @@ import {
   Letter,
   LetterDesignConfig,
   LetterMedia,
+  LetterSticker,
   OrnamentType,
   PaperStyle,
   SealStyle,
@@ -46,6 +52,12 @@ import { VoiceRecorder } from '../media/VoiceRecorder';
 import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { QrCodeModal } from '@/components/shared/QrCodeModal';
+import {
+  LetterStickersLayer,
+  STICKER_CATALOG,
+  StickerGraphic,
+  StickerGroup,
+} from '@/components/shared/LetterStickers';
 import {
   CornerOrnaments,
   LuxuryWatermark,
@@ -102,6 +114,8 @@ export function LetterEditorPage() {
   const [publishing, setPublishing] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [stickerFilter, setStickerFilter] = useState<'all' | StickerGroup>('all');
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
@@ -323,6 +337,83 @@ export function LetterEditorPage() {
         : (legacyPlusConfigRef.current?.animationEffect ?? 'none'),
       postscript: isPlus ? prev.postscript : (legacyPlusConfigRef.current?.postscript ?? prev.postscript),
     }));
+  };
+
+  const maxStickers = isPlus ? 16 : 6;
+  const activeStickers = designConfig.stickers ?? [];
+  const selectedSticker = activeStickers.find((s) => s.id === selectedStickerId) ?? null;
+
+  const handleAddSticker = (stickerId: string) => {
+    if (activeStickers.length >= maxStickers) {
+      setEditorError(
+        isPlus
+          ? `Maksimal ${maxStickers} stiker per surat.`
+          : `Paket Free maksimal ${maxStickers} stiker per surat. Upgrade ke Dearly Plus untuk hingga 16 stiker.`
+      );
+      return;
+    }
+    setEditorError(null);
+    // Stagger default sticker positions neatly around paper corners & margins
+    const presets = [
+      { x: 14, y: 18, rotation: -12 },
+      { x: 86, y: 28, rotation: 10 },
+      { x: 14, y: 78, rotation: 8 },
+      { x: 84, y: 76, rotation: -10 },
+      { x: 50, y: 14, rotation: 0 },
+      { x: 86, y: 52, rotation: 14 },
+    ];
+    const slot = presets[activeStickers.length % presets.length];
+    const next: LetterSticker = {
+      id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      stickerId,
+      x: slot.x,
+      y: slot.y,
+      size: 56,
+      rotation: slot.rotation,
+    };
+    setDesignConfig((prev) => ({
+      ...prev,
+      stickers: [...(prev.stickers ?? []), next],
+    }));
+    setSelectedStickerId(next.id);
+  };
+
+  const handleMoveSticker = (stickerInstanceId: string, x: number, y: number) => {
+    setDesignConfig((prev) => ({
+      ...prev,
+      stickers: (prev.stickers ?? []).map((s) =>
+        s.id === stickerInstanceId ? { ...s, x, y } : s
+      ),
+    }));
+  };
+
+  const handleUpdateSelectedSticker = (patch: Partial<Pick<LetterSticker, 'size' | 'rotation'>>) => {
+    if (!selectedStickerId) return;
+    setDesignConfig((prev) => ({
+      ...prev,
+      stickers: (prev.stickers ?? []).map((s) => {
+        if (s.id !== selectedStickerId) return s;
+        return {
+          ...s,
+          size:
+            patch.size !== undefined ? Math.min(96, Math.max(28, patch.size)) : s.size,
+          rotation:
+            patch.rotation !== undefined
+              ? Math.min(45, Math.max(-45, patch.rotation))
+              : s.rotation,
+        };
+      }),
+    }));
+  };
+
+  const handleRemoveSticker = (stickerInstanceId: string) => {
+    setDesignConfig((prev) => ({
+      ...prev,
+      stickers: (prev.stickers ?? []).filter((s) => s.id !== stickerInstanceId),
+    }));
+    if (selectedStickerId === stickerInstanceId) {
+      setSelectedStickerId(null);
+    }
   };
 
   const handleFillSample = () => {
@@ -940,6 +1031,134 @@ export function LetterEditorPage() {
               )}
             </section>
 
+            {/* Card 1B: Stiker & Hiasan Tempel */}
+            <section className="rounded-2xl border border-[#EAE0D2] bg-[#FFFDF9] p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sticker className="h-4 w-4 text-[#7A2840]" />
+                  <h2 className="font-['Fraunces'] text-base font-semibold text-[#261B1E]">
+                    Stiker &amp; Hiasan Tempel
+                  </h2>
+                </div>
+                <span className="rounded-full bg-[#FAF6F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#6E5D60]">
+                  {activeStickers.length}/{maxStickers} terpasang
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#6E5D60]">
+                Klik stiker untuk menempel, lalu geser langsung di pratinjau surat sebelah kanan.
+              </p>
+
+              {/* Mood filter pills */}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'Semua' },
+                    { id: 'romantic', label: 'Romantis' },
+                    { id: 'birthday', label: 'Ulang Tahun' },
+                    { id: 'holiday', label: 'Hari Raya' },
+                    { id: 'celebration', label: 'Perayaan' },
+                  ] as Array<{ id: 'all' | StickerGroup; label: string }>
+                ).map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setStickerFilter(g.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                      stickerFilter === g.id
+                        ? 'bg-[#7A2840] text-white'
+                        : 'border border-[#DFD4C7] bg-white text-[#5A4A4E] hover:border-[#7A2840]/50'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Sticker palette grid */}
+              <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                {STICKER_CATALOG.filter(
+                  (item) => stickerFilter === 'all' || item.group === stickerFilter
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleAddSticker(item.id)}
+                    className="group flex flex-col items-center justify-center rounded-xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-2 transition hover:-translate-y-0.5 hover:border-[#7A2840] hover:bg-white"
+                    title={`Tempel ${item.label}`}
+                  >
+                    <div className="h-9 w-9 transition-transform group-hover:scale-110">
+                      <StickerGraphic stickerId={item.id} />
+                    </div>
+                    <span className="mt-1 truncate text-[10px] font-medium text-[#5A4A4E]">
+                      {item.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Selected sticker controls */}
+              {selectedSticker && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#7A2840]/25 bg-[#FAF6F0] px-3 py-2 text-xs">
+                  <span className="font-semibold text-[#7A2840]">
+                    Stiker dipilih ({selectedSticker.size}px · {selectedSticker.rotation}°)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateSelectedSticker({ size: selectedSticker.size - 8 })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD4C7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#261B1E] hover:border-[#7A2840]"
+                      title="Perkecil"
+                    >
+                      <Minus className="h-3 w-3" /> Kecil
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateSelectedSticker({ size: selectedSticker.size + 8 })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD4C7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#261B1E] hover:border-[#7A2840]"
+                      title="Perbesar"
+                    >
+                      <Plus className="h-3 w-3" /> Besar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateSelectedSticker({
+                          rotation: selectedSticker.rotation - 10,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD4C7] bg-white px-2 py-1 text-[11px] font-semibold text-[#261B1E] hover:border-[#7A2840]"
+                      title="Putar kiri"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateSelectedSticker({
+                          rotation: selectedSticker.rotation + 10,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD4C7] bg-white px-2 py-1 text-[11px] font-semibold text-[#261B1E] hover:border-[#7A2840]"
+                      title="Putar kanan"
+                    >
+                      <RotateCw className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSticker(selectedSticker.id)}
+                      className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3 w-3" /> Hapus
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
             {/* Card 2: Rangkai Isi Surat + Media + Kirim */}
             <section className="rounded-2xl border border-[#EAE0D2] bg-[#FFFDF9] p-6 shadow-xs">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -1450,11 +1669,19 @@ export function LetterEditorPage() {
               }}
             >
               <article
+                onClick={() => setSelectedStickerId(null)}
                 className={`relative mx-auto overflow-hidden rounded-xl p-4 shadow-xl sm:p-5 ${
                   isPlus || designConfig.isPlusEdition ? 'ring-1 ring-[#C59B48]/50' : ''
                 }`}
                 style={{ backgroundColor: previewPaperBg, color: '#261B1E' }}
               >
+                <LetterStickersLayer
+                  stickers={activeStickers}
+                  interactive
+                  selectedId={selectedStickerId}
+                  onSelect={setSelectedStickerId}
+                  onMove={handleMoveSticker}
+                />
                 {(isPlus || designConfig.isPlusEdition) && (
                   <>
                     <PaperGrainOverlay />

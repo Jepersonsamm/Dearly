@@ -198,3 +198,157 @@ export function PolaroidPhoto({
     </figure>
   );
 }
+
+/** Envelope V-flap crease + warm radial sheen for template gallery & preview backdrops */
+export function EnvelopeFlapBackdrop({ dark = false }: { dark?: boolean }) {
+  const stroke = dark ? 'rgba(242, 208, 138, 0.28)' : 'rgba(122, 40, 64, 0.14)';
+  const fill = dark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.22)';
+  return (
+    <svg
+      viewBox="0 0 400 240"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    >
+      <path d="M0,0 L200,122 L400,0 Z" fill={fill} stroke={stroke} strokeWidth="1.2" />
+      <path d="M0,240 L155,130 M400,240 L245,130" stroke={stroke} strokeWidth="1" opacity="0.7" />
+    </svg>
+  );
+}
+
+/** Rich occasion-specific decorative SVG artwork for template cards & previews */
+export function OccasionBackdropArt({
+  occasion,
+  accentColor = '#C59B48',
+  dark = false,
+}: {
+  occasion: 'romantic' | 'Ulang Tahun' | 'Ucapan Selamat' | 'Hari Raya' | 'Tahun Baru';
+  accentColor?: string;
+  dark?: boolean;
+}) {
+  const softStroke = dark ? 'rgba(242, 208, 138, 0.55)' : accentColor;
+  const secondary = dark ? '#F2D08A' : '#8B2E46';
+
+  return (
+    <svg
+      viewBox="0 0 400 240"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      fill="none"
+    >
+      {occasion === 'Ulang Tahun' && (
+        <g>
+          {/* Festive confetti & ribbon curls */}
+          <circle cx="38" cy="42" r="5" fill={softStroke} fillOpacity="0.45" />
+          <circle cx="72" cy="76" r="3" fill={secondary} fillOpacity="0.35" />
+          <circle cx="352" cy="54" r="6" fill={softStroke} fillOpacity="0.4" />
+          <circle cx="332" cy="186" r="4.5" fill={secondary} fillOpacity="0.35" />
+          <circle cx="52" cy="188" r="4" fill={softStroke} fillOpacity="0.4" />
+          <rect x="44" y="114" width="10" height="5" rx="2.5" transform="rotate(-25 44 114)" fill={secondary} fillOpacity="0.35" />
+          <rect x="344" y="118" width="11" height="5" rx="2.5" transform="rotate(28 344 118)" fill={softStroke} fillOpacity="0.5" />
+          {/* Four-point celebration stars */}
+          <path d="M36 154 L40 162 L48 166 L40 170 L36 178 L32 170 L24 166 L32 162 Z" fill={softStroke} fillOpacity="0.55" />
+          <path d="M362 92 L365 98 L371 101 L365 104 L362 110 L359 104 L353 101 L359 98 Z" fill={secondary} fillOpacity="0.45" />
+          {/* Delicate party bunting on top corners */}
+          <path d="M12 20 Q56 42 98 22" stroke={softStroke} strokeWidth="1.2" strokeOpacity="0.55" />
+          <path d="M302 22 Q344 42 388 20" stroke={softStroke} strokeWidth="1.2" strokeOpacity="0.55" />
+        </g>
+      )}
+
+      {occasion === 'Ucapan Selamat' && (
+        <g>
+          {/* Laurel wreath sprigs left & right */}
+          <g stroke={softStroke} strokeWidth="1.4" strokeLinecap="round" strokeOpacity="0.55">
+            <path d="M28 196 C18 148 26 98 54 58" />
+            <path d="M26 164 C16 156 14 146 24 142 C30 150 30 158 26 164 Z" fill={softStroke} fillOpacity="0.2" />
+            <path d="M30 132 C20 124 20 112 30 108 C36 116 36 124 30 132 Z" fill={softStroke} fillOpacity="0.2" />
+            <path d="M40 98 C30 90 32 78 42 74 C48 82 46 92 40 98 Z" fill={softStroke} fillOpacity="0.2" />
+
+            <path d="M372 196 C382 148 374 98 346 58" />
+            <path d="M374 164 C384 156 386 146 376 142 C370 150 370 158 374 164 Z" fill={softStroke} fillOpacity="0.2" />
+            <path d="M370 132 C380 124 380 112 370 108 C364 116 364 124 370 132 Z" fill={softStroke} fillOpacity="0.2" />
+            <path d="M360 98 C370 90 368 78 358 74 C352 82 354 92 360 98 Z" fill={softStroke} fillOpacity="0.2" />
+          </g>
+          <path d="M62 42 L65 48 L71 51 L65 54 L62 60 L59 54 L53 51 L59 48 Z" fill={softStroke} fillOpacity="0.6" />
+          <path d="M338 42 L341 48 L347 51 L341 54 L338 60 L335 54 L329 51 L335 48 Z" fill={softStroke} fillOpacity="0.6" />
+        </g>
+      )}
+
+      {occasion === 'Hari Raya' && (
+        <g>
+          {/* Crescent moon & hanging lantern stars */}
+          <path
+            d="M46 42 A16 16 0 1 0 64 62 A12 12 0 1 1 46 42 Z"
+            fill={softStroke}
+            fillOpacity="0.5"
+          />
+          {/* Subtle ornamental arch frame */}
+          <path
+            d="M24 222 L24 94 Q24 34 74 26 M376 222 L376 94 Q376 34 326 26"
+            stroke={softStroke}
+            strokeWidth="1.2"
+            strokeDasharray="4 4"
+            strokeOpacity="0.45"
+          />
+          {/* Hanging geometric lantern motif right */}
+          <line x1="354" y1="0" x2="354" y2="48" stroke={softStroke} strokeWidth="1.2" strokeOpacity="0.55" />
+          <path
+            d="M354 48 L364 62 L354 78 L344 62 Z"
+            fill={softStroke}
+            fillOpacity="0.28"
+            stroke={softStroke}
+            strokeWidth="1.2"
+            strokeOpacity="0.6"
+          />
+          <circle cx="354" cy="63" r="2.5" fill={softStroke} fillOpacity="0.75" />
+          {/* 8-point festive stars */}
+          <path d="M44 168 L48 175 L55 179 L48 183 L44 190 L40 183 L33 179 L40 175 Z" fill={softStroke} fillOpacity="0.45" />
+          <path d="M352 162 L355 168 L361 171 L355 174 L352 180 L349 174 L343 171 L349 168 Z" fill={softStroke} fillOpacity="0.45" />
+        </g>
+      )}
+
+      {occasion === 'Tahun Baru' && (
+        <g>
+          {/* Starburst fireworks left & right */}
+          <g stroke={softStroke} strokeWidth="1.3" strokeLinecap="round" strokeOpacity="0.6">
+            <line x1="48" y1="54" x2="48" y2="34" />
+            <line x1="48" y1="54" x2="48" y2="74" />
+            <line x1="48" y1="54" x2="28" y2="54" />
+            <line x1="48" y1="54" x2="68" y2="54" />
+            <line x1="48" y1="54" x2="34" y2="40" />
+            <line x1="48" y1="54" x2="62" y2="68" />
+            <line x1="48" y1="54" x2="62" y2="40" />
+            <line x1="48" y1="54" x2="34" y2="68" />
+
+            <line x1="352" y1="68" x2="352" y2="46" />
+            <line x1="352" y1="68" x2="352" y2="90" />
+            <line x1="352" y1="68" x2="330" y2="68" />
+            <line x1="352" y1="68" x2="374" y2="68" />
+            <line x1="352" y1="68" x2="337" y2="53" />
+            <line x1="352" y1="68" x2="367" y2="83" />
+            <line x1="352" y1="68" x2="367" y2="53" />
+            <line x1="352" y1="68" x2="337" y2="83" />
+          </g>
+          <circle cx="48" cy="54" r="3" fill={softStroke} fillOpacity="0.85" />
+          <circle cx="352" cy="68" r="3.5" fill={softStroke} fillOpacity="0.85" />
+          <circle cx="36" cy="176" r="3" fill={softStroke} fillOpacity="0.5" />
+          <circle cx="64" cy="196" r="2" fill={softStroke} fillOpacity="0.45" />
+          <circle cx="348" cy="182" r="3.5" fill={softStroke} fillOpacity="0.5" />
+          <circle cx="372" cy="158" r="2" fill={softStroke} fillOpacity="0.45" />
+        </g>
+      )}
+
+      {occasion === 'romantic' && (
+        <g>
+          {/* Floating petals & delicate floral stem accents */}
+          <ellipse cx="44" cy="58" rx="9" ry="5" transform="rotate(-32 44 58)" fill={softStroke} fillOpacity="0.32" />
+          <ellipse cx="64" cy="182" rx="7" ry="4" transform="rotate(24 64 182)" fill={softStroke} fillOpacity="0.28" />
+          <ellipse cx="356" cy="64" rx="8" ry="4.5" transform="rotate(35 356 64)" fill={softStroke} fillOpacity="0.32" />
+          <ellipse cx="344" cy="184" rx="9" ry="5" transform="rotate(-22 344 184)" fill={softStroke} fillOpacity="0.28" />
+          <path d="M38 144 L41 150 L47 153 L41 156 L38 162 L35 156 L29 153 L35 150 Z" fill={softStroke} fillOpacity="0.45" />
+          <path d="M362 128 L364.5 133 L369.5 135.5 L364.5 138 L362 143 L359.5 138 L354.5 135.5 L359.5 133 Z" fill={softStroke} fillOpacity="0.45" />
+        </g>
+      )}
+    </svg>
+  );
+}

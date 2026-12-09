@@ -33,6 +33,19 @@ export type AnimationEffect = 'none' | 'petals' | 'confetti' | 'typewriter';
 
 export type SealStyle = 'mail' | 'heart' | 'floral' | 'star' | 'monogram';
 
+export interface LetterSticker {
+  id: string;
+  stickerId: string;
+  /** Horizontal position in percent (0-100) relative to letter sheet */
+  x: number;
+  /** Vertical position in percent (0-100) relative to letter sheet */
+  y: number;
+  /** Sticker size in px (28-96) */
+  size: number;
+  /** Rotation in degrees (-45 to 45) */
+  rotation: number;
+}
+
 export interface LetterDesignConfig {
   paperStyle: PaperStyle;
   fontFamily: 'Playfair Display' | 'Cormorant Garamond' | 'Lora' | 'Caveat' | 'Plus Jakarta Sans';
@@ -53,6 +66,7 @@ export interface LetterDesignConfig {
   showCorners?: boolean;
   isPlusEdition?: boolean;
   musicVolume?: number;
+  stickers?: LetterSticker[];
 }
 
 export interface Profile {

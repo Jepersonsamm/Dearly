@@ -26,6 +26,7 @@ import {
   PolaroidPhoto,
   PostageStamp,
 } from '@/components/shared/StationeryDecor';
+import { LetterStickersLayer } from '@/components/shared/LetterStickers';
 
 interface InteractiveEnvelopeProps {
   title: string;
@@ -496,6 +497,7 @@ export function InteractiveEnvelope({
               }`}
               style={{ color: designConfig.textColor }}
             >
+              <LetterStickersLayer stickers={designConfig.stickers} />
               {isLuxury && (
                 <>
                   <PaperGrainOverlay />

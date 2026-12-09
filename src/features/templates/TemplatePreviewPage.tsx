@@ -3,13 +3,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Crown, Heart, Lock, PenLine } from 'lucide-react';
 import { api } from '@/lib/api';
-import { getOccasionSample } from '@/lib/occasions';
+import { getOccasionSample, normalizeOccasionGroup } from '@/lib/occasions';
 import { decodeUrlParam, encodeUrlParam } from '@/lib/urlParam';
 import { isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import {
   CornerOrnaments,
+  EnvelopeFlapBackdrop,
   LuxuryWatermark,
+  OccasionBackdropArt,
   PaperGrainOverlay,
   PostageStamp,
 } from '@/components/shared/StationeryDecor';
@@ -159,11 +161,26 @@ export function TemplatePreviewPage() {
             backgroundSize: template.is_premium && template.design_config.ornament === 'stars' ? '24px 24px' : undefined,
           }}
         >
+          <EnvelopeFlapBackdrop
+            dark={template.design_config.paperStyle === 'paper-midnight'}
+          />
+          <OccasionBackdropArt
+            occasion={normalizeOccasionGroup(template.category)}
+            accentColor={template.design_config.sealColor}
+            dark={template.design_config.paperStyle === 'paper-midnight'}
+          />
           <article
             className={`relative mx-auto max-w-2xl overflow-hidden rounded-xl p-4 shadow-xl sm:p-6 ${
-              template.is_premium ? 'ring-1 ring-[#C59B48]/50' : ''
-            }`}
-            style={{ backgroundColor: paperBg, color: '#261B1E' }}
+              template.design_config.paperStyle
+            } ${template.is_premium ? 'ring-1 ring-[#C59B48]/50' : ''}`}
+            style={{
+              backgroundColor:
+                template.design_config.paperStyle === 'paper-midnight' ? '#1F1B24' : paperBg,
+              color:
+                template.design_config.paperStyle === 'paper-midnight'
+                  ? '#F5EDE2'
+                  : template.design_config.textColor || '#261B1E',
+            }}
           >
             {template.is_premium && (
               <>
@@ -229,7 +246,7 @@ export function TemplatePreviewPage() {
               </h2>
 
               {/* Sample Body */}
-              <div className="mt-6 space-y-4 text-sm leading-relaxed text-[#3A2C30] sm:text-[15px]">
+              <div className="mt-6 space-y-4 text-sm leading-relaxed opacity-90 sm:text-[15px]">
                 {sample.paragraphs.map((paragraph, idx) => (
                   <p key={idx}>{paragraph}</p>
                 ))}
