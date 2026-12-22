@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Globe, LogOut, Mail, Menu, PenLine, Shield, User, X } from 'lucide-react';
+import { Gift, Globe, LogOut, Mail, Menu, PenLine, Shield, User, X } from 'lucide-react';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { useToastStore } from '@/hooks/useToastStore';
 import { setAppLanguage } from '@/lib/i18n';
@@ -79,6 +79,12 @@ export function Navbar() {
             <>
               <NavLink to="/dashboard" className={linkClass}>
                 {t('nav.dashboard')}
+              </NavLink>
+              <NavLink to="/referrals" className={linkClass}>
+                <span className="inline-flex items-center gap-1">
+                  <Gift className="h-3.5 w-3.5" />
+                  {t('nav.referral', { defaultValue: 'Referral' })}
+                </span>
               </NavLink>
               {profile.role === 'admin' && (
                 <NavLink to="/admin" className={linkClass}>
@@ -177,6 +183,10 @@ export function Navbar() {
               <>
                 <Link to="/dashboard" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#2C1E21]">
                   {t('nav.dashboard')}
+                </Link>
+                <Link to="/referrals" onClick={() => setMobileOpen(false)} className="inline-flex items-center gap-1.5 text-sm font-medium text-[#2C1E21]">
+                  <Gift className="h-4 w-4 text-[#8B2E46]" />
+                  {t('nav.referral', { defaultValue: 'Referral' })}
                 </Link>
                 <Link to="/letters/create" onClick={() => setMobileOpen(false)} className="text-sm font-semibold text-[#8B2E46]">
                   {t('nav.createLetter')}
