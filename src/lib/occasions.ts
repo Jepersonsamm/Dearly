@@ -48,26 +48,26 @@ export function getOccasionSample(category: string | null | undefined, isEn: boo
       return isEn
         ? {
             title: 'Wishing You the Happiest Birthday',
-            recipientName: 'Nadia',
-            salutation: 'Happy Birthday, dearest Nadia,',
+            recipientName: 'Madeline',
+            salutation: 'Happy Birthday, dearest Madeline,',
             paragraphs: [
               'May this new chapter bring you calm mornings, joyful surprises, and the courage to chase every dream you hold close to your heart.',
               'Thank you for bringing warmth and laughter into every room you walk into. Today we celebrate you and all the wonderful years ahead.',
             ],
             closingLine: 'With warmest wishes,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Make a wish before you replay the music.',
           }
         : {
             title: 'Selamat Ulang Tahun, Semoga Bahagia Selalu',
-            recipientName: 'Nadia',
-            salutation: 'Selamat ulang tahun, Nadia tersayang,',
+            recipientName: 'Madeline',
+            salutation: 'Selamat ulang tahun, Madeline tersayang,',
             paragraphs: [
               'Semoga di usia yang baru ini, langkahmu selalu dimudahkan, hatimu selalu dilapangkan, dan setiap doa baik yang diam-diam kamu simpan menemukan jalannya satu per satu.',
               'Terima kasih sudah menjadi pribadi yang hangat dan membawa tawa bagi orang-orang di sekitarmu. Hari ini sepenuhnya untuk merayakanmu.',
             ],
             closingLine: 'Dengan doa dan harapan terbaik,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Jangan lupa buat satu harapan terbaikmu hari ini.',
           };
 
@@ -75,26 +75,26 @@ export function getOccasionSample(category: string | null | undefined, isEn: boo
       return isEn
         ? {
             title: 'So Proud of Your Achievement',
-            recipientName: 'Raka',
-            salutation: 'Congratulations, Raka!',
+            recipientName: 'Madeline',
+            salutation: 'Congratulations, Madeline!',
             paragraphs: [
               'Every late night, quiet effort, and moment of perseverance has finally paid off. Watching you reach this milestone fills us with so much pride.',
               'May this achievement open even brighter doors ahead. Take a moment today to pause, breathe, and celebrate how far you have come.',
             ],
             closingLine: 'Proudly cheering for you,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Dinner celebration is on us next weekend!',
           }
         : {
             title: 'Selamat atas Pencapaian Hebatmu',
-            recipientName: 'Raka',
-            salutation: 'Selamat ya, Raka!',
+            recipientName: 'Madeline',
+            salutation: 'Selamat ya, Madeline!',
             paragraphs: [
               'Semua kerja keras, begadang, dan ketekunanmu akhirnya terbayar lunas. Melihatmu sampai di titik ini sungguh membuat kami semua ikut bangga dan terharu.',
               'Semoga pencapaian ini menjadi pembuka pintu menuju kesempatan-kesempatan baik berikutnya. Nikmati momen ini dan rayakan perjalananmu!',
             ],
             closingLine: 'Dengan penuh rasa bangga,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Kapan kita rayakan sambil makan bersama?',
           };
 
@@ -102,26 +102,26 @@ export function getOccasionSample(category: string | null | undefined, isEn: boo
       return isEn
         ? {
             title: 'Warmest Festive Greetings',
-            recipientName: 'Keluarga Besar',
-            salutation: 'Warmest Holiday Wishes to You and Your Family,',
+            recipientName: 'Madeline & Family',
+            salutation: 'Warmest Holiday Wishes to You, Madeline,',
             paragraphs: [
               'May this blessed celebration fill your home with peace, forgiveness, and heartfelt togetherness. Even across distances, our warmest prayers are always with you.',
               'Thank you for every kindness shared throughout the year. Wishing you abundant health, grace, and joy in the days ahead.',
             ],
             closingLine: 'With love and warm regards,',
-            signature: 'Ardian & Keluarga',
+            signature: 'Samuel',
             postscript: 'P.S. Hope we can gather together soon!',
           }
         : {
             title: 'Selamat Hari Raya, Mohon Maaf Lahir & Batin',
-            recipientName: 'Keluarga & Sahabat',
-            salutation: 'Selamat Hari Raya untukmu dan keluarga,',
+            recipientName: 'Madeline & Keluarga',
+            salutation: 'Selamat Hari Raya untukmu, Madeline,',
             paragraphs: [
-              'Di hari yang penuh berkah ini, semoga kedamaian, kesehatan, dan kebahagiaan senantiasa menyelimuti rumah dan hati kita semua. Dari lubuk hati terdalam, kami memohon maaf atas segala khilaf dalam kata maupun perbuatan.',
+              'Di hari yang penuh berkah ini, semoga kedamaian, kesehatan, dan kebahagiaan senantiasa menyelimuti rumah dan hati kita semua. Dari lubuk hati terdalam, aku memohon maaf atas segala khilaf dalam kata maupun perbuatan.',
               'Meski jarak kadang memisahkan, doa hangat dan tali silaturahmi kita semoga tetap erat terjaga sepanjang waktu.',
             ],
             closingLine: 'Salam hangat penuh kasih,',
-            signature: 'Ardian & Keluarga',
+            signature: 'Samuel',
             postscript: 'P.S. Semoga segera bisa bersilaturahmi dan berkumpul kembali.',
           };
 
@@ -129,26 +129,26 @@ export function getOccasionSample(category: string | null | undefined, isEn: boo
       return isEn
         ? {
             title: 'Cheers to a Bright New Year',
-            recipientName: 'Sahabat',
-            salutation: 'Happy New Year, my dear friend,',
+            recipientName: 'Madeline',
+            salutation: 'Happy New Year, dearest Madeline,',
             paragraphs: [
               'As the clock turns to a fresh chapter, thank you for being part of the memories that made the past year meaningful—both the bright days and the quiet ones.',
               'May the coming year greet you with gentle mornings, exciting adventures, good health, and reasons to smile every single week.',
             ],
             closingLine: 'Here is to new beginnings,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Let us make even better memories this year!',
           }
         : {
             title: 'Selamat Tahun Baru, Selamat Membuka Lembaran Baru',
-            recipientName: 'Sahabat',
-            salutation: 'Selamat Tahun Baru!',
+            recipientName: 'Madeline',
+            salutation: 'Selamat Tahun Baru, Madeline!',
             paragraphs: [
               'Terima kasih sudah menjadi bagian dari cerita dan kenangan berharga sepanjang tahun yang baru saja kita lewati. Setiap tawa, pelajaran, dan dukunganmu begitu berarti.',
               'Semoga tahun yang baru ini membawa kesehatan, ketenangan, rezeki yang berkah, serta keberanian untuk mewujudkan mimpi-mimpi baru.',
             ],
             closingLine: 'Menyambut hari-hari baik ke depan,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Mari buat lebih banyak kenangan indah di tahun ini!',
           };
 
@@ -164,7 +164,7 @@ export function getOccasionSample(category: string | null | undefined, isEn: boo
               'Thank you for teaching me that love lives in gentle things: morning coffee, a held hand during rain, and soft laughter only the two of us understand.',
             ],
             closingLine: 'With all my longing and love,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Remember to play the accompanying melody while reading this letter.',
           }
         : {
@@ -176,7 +176,7 @@ export function getOccasionSample(category: string | null | undefined, isEn: boo
               'Terima kasih telah mengajariku bahwa cinta hadir dalam hal-hal sederhana: kopi hangat di pagi hari, genggaman tangan saat hujan turun, dan tawa kecil yang hanya kita berdua mengerti.',
             ],
             closingLine: 'Dengan seluruh rindu dan kasih,',
-            signature: 'Ardian',
+            signature: 'Samuel',
             postscript: 'P.S. Jangan lupa putar melodi pengiringnya sambil membaca surat ini.',
           };
   }

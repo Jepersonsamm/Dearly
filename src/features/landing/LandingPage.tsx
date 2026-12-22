@@ -15,9 +15,26 @@ import {
 import { useAuthStore } from '@/hooks/useAuthStore';
 
 export function LandingPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { profile } = useAuthStore();
   const [imgFailed, setImgFailed] = useState(false);
+  const isEn = i18n.language === 'en';
+
+  const occasions = isEn
+    ? [
+        'Love & Anniversary',
+        'Birthdays',
+        'Graduations & Congrats',
+        'Family & Festive',
+        'Travel & Year-in-Review Scrapbook',
+      ]
+    : [
+        'Cinta & Anniversary',
+        'Ulang Tahun',
+        'Wisuda & Ucapan Selamat',
+        'Keluarga & Hari Raya',
+        'Scrapbook Liburan',
+      ];
 
   const features = [
     {
@@ -101,6 +118,18 @@ export function LandingPage() {
                   {t('landing.ctaTemplates')}
                 </Link>
               </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {occasions.map((occ) => (
+                  <Link
+                    key={occ}
+                    to="/templates"
+                    className="rounded-full border border-[#DFD4C7]/90 bg-[#FFFDF9]/80 px-3 py-1 text-[11px] font-medium text-[#5A4A4E] transition hover:border-[#6D2E46]/50 hover:text-[#6D2E46]"
+                  >
+                    {occ}
+                  </Link>
+                ))}
+              </div>
             </motion.div>
 
             {/* Right Column: Tilted Wax-Sealed Envelope & Dried Floral Stationery */}
@@ -133,7 +162,7 @@ export function LandingPage() {
                   </div>
 
                   <p className="font-['Caveat'] text-[28px] leading-[34px] font-semibold text-[#F2DCE0]">
-                    Untuk: Raka Pratama
+                    Untuk: Madeline
                   </p>
 
                   <h2 className="font-['Fraunces'] text-2xl leading-8 font-semibold tracking-tight text-white text-balance">
@@ -231,10 +260,14 @@ export function LandingPage() {
       <footer className="border-t border-[#DFD4C7]/60 bg-[#FAF7F2] px-6 py-10 text-center">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-1.5">
           <p className="font-['Fraunces'] text-xl font-semibold text-[#261B1E]">
-            Dearly — Digital Love Letters
+            Dearly — Heartfelt Digital Letters &amp; Keepsakes
           </p>
           <p className="font-['Fraunces'] text-[15px] italic text-[#5A4A4E]">
             A little letter, a lot of feelings.
+          </p>
+          <p className="mt-3 text-xs text-[#6E5D60]">
+            &copy; {new Date().getFullYear()} Dearly · senddearly.my.id.{' '}
+            {isEn ? 'All rights reserved.' : 'Hak cipta dilindungi.'}
           </p>
         </div>
       </footer>

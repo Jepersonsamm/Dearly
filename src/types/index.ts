@@ -72,6 +72,12 @@ export interface LetterDesignConfig {
   musicVolume?: number;
   stickers?: LetterSticker[];
   photoCaptions?: Record<string, string>;
+  format?: 'letter' | 'scrapbook';
+  scrapbookSubtitle?: string;
+  scrapbookLayout?: 'board' | 'timeline' | 'flipbook';
+  photoDates?: Record<string, string>;
+  photoStories?: Record<string, string>;
+  photoVoiceIds?: Record<string, string>;
   lockMode?: 'password' | 'riddle';
   riddleQuestion?: string;
   riddleHint?: string;
@@ -84,6 +90,9 @@ export interface Profile {
   avatar_url: string | null;
   preferred_language: Language;
   role: UserRole;
+  referral_code?: string | null;
+  referred_by?: string | null;
+  bonus_letter_slots?: number;
   created_at: string;
   updated_at: string;
 }
@@ -207,6 +216,19 @@ export interface Payment {
   status: 'pending' | 'paid' | 'failed' | 'refunded' | 'expired';
   paid_at: string | null;
   created_at: string;
+  proof_path?: string | null;
+  sender_name?: string | null;
+  note?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
+}
+
+export interface ManualQrisConfig {
+  enabled: boolean;
+  qris_image_url: string;
+  merchant_name: string;
+  instructions_id: string;
+  instructions_en: string;
 }
 
 export interface PlusMaintenanceConfig {
@@ -245,4 +267,30 @@ export interface PublicLetterResponse {
   };
   media?: LetterMedia[];
   musicTrack?: MusicTrack | null;
+}
+
+export interface ReferralRecord {
+  id: string;
+  referred_name: string;
+  status: 'pending' | 'rewarded';
+  bonus_slots_awarded: number;
+  plus_days_awarded: number;
+  created_at: string;
+}
+
+export interface ReferralSummary {
+  referral_code: string;
+  bonus_letter_slots: number;
+  referred_by: string | null;
+  total_referred: number;
+  total_plus_days_earned: number;
+  next_plus_milestone_progress: number;
+  referrals: ReferralRecord[];
+}
+
+export interface ApplyReferralResult {
+  success: boolean;
+  referrer_name: string;
+  bonus_slots_awarded: number;
+  plus_days_awarded: number;
 }

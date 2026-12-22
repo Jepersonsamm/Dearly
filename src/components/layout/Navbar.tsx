@@ -61,6 +61,14 @@ export function Navbar() {
         </div>
 
         <nav className="hidden items-center gap-6 md:flex">
+          <NavLink to="/" end className={linkClass}>
+            {t('nav.home')}
+          </NavLink>
+          {profile && (
+            <NavLink to="/letters" className={linkClass}>
+              {t('nav.letters')}
+            </NavLink>
+          )}
           <NavLink to="/templates" className={linkClass}>
             {t('nav.templates')}
           </NavLink>
@@ -71,9 +79,6 @@ export function Navbar() {
             <>
               <NavLink to="/dashboard" className={linkClass}>
                 {t('nav.dashboard')}
-              </NavLink>
-              <NavLink to="/letters" className={linkClass}>
-                {t('nav.letters')}
               </NavLink>
               {profile.role === 'admin' && (
                 <NavLink to="/admin" className={linkClass}>
@@ -154,6 +159,14 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-[#E7DDD0] bg-[#FAF6F0] px-4 py-4 md:hidden">
           <div className="flex flex-col gap-3">
+            <Link to="/" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#2C1E21]">
+              {t('nav.home')}
+            </Link>
+            {profile && (
+              <Link to="/letters" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#2C1E21]">
+                {t('nav.letters')}
+              </Link>
+            )}
             <Link to="/templates" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#2C1E21]">
               {t('nav.templates')}
             </Link>
@@ -164,9 +177,6 @@ export function Navbar() {
               <>
                 <Link to="/dashboard" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#2C1E21]">
                   {t('nav.dashboard')}
-                </Link>
-                <Link to="/letters" onClick={() => setMobileOpen(false)} className="text-sm font-medium text-[#2C1E21]">
-                  {t('nav.letters')}
                 </Link>
                 <Link to="/letters/create" onClick={() => setMobileOpen(false)} className="text-sm font-semibold text-[#8B2E46]">
                   {t('nav.createLetter')}

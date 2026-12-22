@@ -1,15 +1,18 @@
 import {
+  ApplyReferralResult,
   Letter,
   LetterDesignConfig,
   LetterEvent,
   LetterMedia,
   LetterRecipient,
   LetterTemplate,
+  ManualQrisConfig,
   MusicTrack,
   Payment,
   PlusMaintenanceConfig,
   Profile,
   PublicLetterResponse,
+  ReferralSummary,
   Subscription,
   SubscriptionPlan,
 } from '@/types';
@@ -44,6 +47,16 @@ interface DemoDB {
   plans: SubscriptionPlan[];
   subscriptions: Subscription[];
   payments: Payment[];
+  referrals?: {
+    id: string;
+    referrer_id: string;
+    referred_id: string;
+    referral_code: string;
+    status: 'pending' | 'rewarded';
+    bonus_slots_awarded: number;
+    plus_days_awarded: number;
+    created_at: string;
+  }[];
 }
 
 export const DEFAULT_DESIGN_CONFIG: LetterDesignConfig = {
@@ -461,7 +474,7 @@ const SEED_PLANS: SubscriptionPlan[] = [
     currency: 'IDR',
     feature_limits: {
       max_letters: -1,
-      max_photos_per_letter: 10,
+      max_photos_per_letter: 12,
       max_voice_seconds: 300,
       custom_music_upload: true,
       premium_templates: true,
@@ -492,7 +505,7 @@ async function createSeedDb(): Promise<DemoDB> {
       {
         id: demoUserId,
         email: 'demo@dearly.app',
-        display_name: 'Madeline Kirana',
+        display_name: 'Samuel',
         avatar_url: null,
         preferred_language: 'id',
         role: 'user',
@@ -519,11 +532,11 @@ async function createSeedDb(): Promise<DemoDB> {
         template_id: 'tpl-rosewood',
         music_track_id: 'trk-piano-rain',
         title: 'Untuk Sore yang Selalu Kutunggu',
-        recipient_name: 'Raka Pratama',
+        recipient_name: 'Madeline',
         content:
-          '<p>Halo Raka,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
+          '<p>Halo Madeline,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
         status: 'published',
-        design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Madeline' },
+        design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Samuel' },
         share_token_hash: sampleHash,
         has_password: false,
         password_hash: null,
@@ -567,7 +580,7 @@ async function createSeedDb(): Promise<DemoDB> {
       {
         id: 'rcp-001',
         letter_id: 'ltr-sample-001',
-        recipient_name: 'Raka Pratama',
+        recipient_name: 'Madeline',
         recipient_email: null,
         created_at: now,
       },
@@ -592,6 +605,7 @@ async function createSeedDb(): Promise<DemoDB> {
     plans: SEED_PLANS,
     subscriptions: [],
     payments: [],
+    referrals: [],
   };
 }
 
@@ -613,17 +627,82 @@ function saveDb(db: DemoDB) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
 }
 
+function grantUserPlusInDb(db: DemoDB, userId: string, days = 30): Subscription {
+  const premiumPlan = db.plans.find((p) => p.code === 'premium');
+  if (!premiumPlan) throw new Error('Premium plan missing');
+  const now = new Date();
+  const activeExisting = db.subscriptions
+    .filter(
+      (s) =>
+        s.user_id === userId &&
+        s.status === 'active' &&
+        (!s.ends_at || new Date(s.ends_at).getTime() > now.getTime())
+    )
+    .sort((a, b) => {
+      const am = a.ends_at ? new Date(a.ends_at).getTime() : 0;
+      const bm = b.ends_at ? new Date(b.ends_at).getTime() : 0;
+      return bm - am;
+    })[0];
+
+  const existingEndsMs = activeExisting?.ends_at
+    ? new Date(activeExisting.ends_at).getTime()
+    : 0;
+  const baseMs = existingEndsMs > now.getTime() ? existingEndsMs : now.getTime();
+  const endsAt = new Date(baseMs + days * 24 * 60 * 60 * 1000);
+
+  for (const s of db.subscriptions) {
+    if (s.user_id === userId && s.status === 'active') s.status = 'canceled';
+  }
+  const sub: Subscription = {
+    id: `sub-${crypto.randomUUID()}`,
+    user_id: userId,
+    plan_id: premiumPlan.id,
+    status: 'active',
+    starts_at: now.toISOString(),
+    ends_at: endsAt.toISOString(),
+    created_at: now.toISOString(),
+    plan: premiumPlan,
+  };
+  db.subscriptions.push(sub);
+  return sub;
+}
+
+function generateDemoReferralCode(db: DemoDB): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const existing = new Set(
+    db.profiles.map((p) => p.referral_code?.toUpperCase()).filter(Boolean)
+  );
+  let code = '';
+  do {
+    let suffix = '';
+    for (let i = 0; i < 6; i += 1) {
+      suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+    code = `DEAR-${suffix}`;
+  } while (existing.has(code));
+  return code;
+}
+
 function getLimitsForUser(db: DemoDB, userId: string): SubscriptionPlan['feature_limits'] {
   const now = Date.now();
+  const profile = db.profiles.find((p) => p.id === userId);
+  const bonus = Math.max(0, Number(profile?.bonus_letter_slots) || 0);
   const activeSub = db.subscriptions.find(
     (s) =>
       s.user_id === userId &&
       s.status === 'active' &&
       (!s.ends_at || new Date(s.ends_at).getTime() > now)
   );
-  if (!activeSub) return FREE_FEATURE_LIMITS;
-  const plan = db.plans.find((p) => p.id === activeSub.plan_id);
-  return plan ? { ...FREE_FEATURE_LIMITS, ...plan.feature_limits } : FREE_FEATURE_LIMITS;
+  const base = !activeSub
+    ? { ...FREE_FEATURE_LIMITS }
+    : (() => {
+        const plan = db.plans.find((p) => p.id === activeSub.plan_id);
+        return plan ? { ...FREE_FEATURE_LIMITS, ...plan.feature_limits } : { ...FREE_FEATURE_LIMITS };
+      })();
+  if (base.max_letters >= 0 && bonus > 0) {
+    base.max_letters += bonus;
+  }
+  return base;
 }
 
 function processScheduledAndExpired(db: DemoDB): boolean {
@@ -1186,21 +1265,7 @@ export const demoStore = {
     const premiumPlan = db.plans.find((p) => p.code === 'premium');
     if (!premiumPlan) throw new Error('Premium plan missing');
     const now = new Date();
-    const endsAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-    for (const s of db.subscriptions) {
-      if (s.user_id === userId && s.status === 'active') s.status = 'canceled';
-    }
-    const sub: Subscription = {
-      id: `sub-${crypto.randomUUID()}`,
-      user_id: userId,
-      plan_id: premiumPlan.id,
-      status: 'active',
-      starts_at: now.toISOString(),
-      ends_at: endsAt.toISOString(),
-      created_at: now.toISOString(),
-      plan: premiumPlan,
-    };
-    db.subscriptions.push(sub);
+    const sub = grantUserPlusInDb(db, userId, 30);
     db.payments.push({
       id: `pay-${crypto.randomUUID()}`,
       user_id: userId,
@@ -1215,6 +1280,91 @@ export const demoStore = {
     });
     saveDb(db);
     return sub;
+  },
+
+  async submitManualQrisPayment(
+    userId: string,
+    payload: { proofDataUrl: string; senderName?: string; note?: string }
+  ): Promise<Payment> {
+    const db = await getDb();
+    const premiumPlan = db.plans.find((p) => p.code === 'premium');
+    if (!premiumPlan) throw new Error('Premium plan missing');
+    const now = new Date().toISOString();
+    const payment: Payment = {
+      id: `pay-${crypto.randomUUID()}`,
+      user_id: userId,
+      subscription_id: null,
+      provider: 'qris_manual',
+      provider_reference: `QRIS-${Date.now().toString(36).toUpperCase()}`,
+      amount: premiumPlan.price,
+      currency: premiumPlan.currency,
+      status: 'pending',
+      paid_at: null,
+      created_at: now,
+      proof_path: payload.proofDataUrl,
+      sender_name: payload.senderName?.trim() || null,
+      note: payload.note?.trim() || null,
+      reviewed_at: null,
+      reviewed_by: null,
+    };
+    db.payments.push(payment);
+    saveDb(db);
+    return payment;
+  },
+
+  async adminGrantUserPlus(userId: string, days = 30): Promise<Subscription> {
+    const db = await getDb();
+    const sub = grantUserPlusInDb(db, userId, days);
+    saveDb(db);
+    return sub;
+  },
+
+  async adminRevokeUserPlus(userId: string): Promise<void> {
+    const db = await getDb();
+    const nowIso = new Date().toISOString();
+    for (const s of db.subscriptions) {
+      if (s.user_id === userId && s.status === 'active') {
+        s.status = 'canceled';
+        s.ends_at = nowIso;
+      }
+    }
+    saveDb(db);
+  },
+
+  async adminApproveManualPayment(
+    paymentId: string,
+    adminUserId: string,
+    days = 30
+  ): Promise<Payment> {
+    const db = await getDb();
+    const payment = db.payments.find((p) => p.id === paymentId);
+    if (!payment) throw new Error('Data pembayaran tidak ditemukan.');
+    if (payment.status === 'paid') return payment;
+    const sub = grantUserPlusInDb(db, payment.user_id, days);
+    const nowIso = new Date().toISOString();
+    payment.status = 'paid';
+    payment.subscription_id = sub.id;
+    payment.paid_at = nowIso;
+    payment.reviewed_at = nowIso;
+    payment.reviewed_by = adminUserId;
+    saveDb(db);
+    return payment;
+  },
+
+  async adminRejectManualPayment(
+    paymentId: string,
+    adminUserId: string,
+    reason?: string
+  ): Promise<Payment> {
+    const db = await getDb();
+    const payment = db.payments.find((p) => p.id === paymentId);
+    if (!payment) throw new Error('Data pembayaran tidak ditemukan.');
+    payment.status = 'failed';
+    payment.note = reason?.trim() || payment.note || 'Bukti pembayaran ditolak oleh admin.';
+    payment.reviewed_at = new Date().toISOString();
+    payment.reviewed_by = adminUserId;
+    saveDb(db);
+    return payment;
   },
 
   async listUserPayments(userId: string): Promise<Payment[]> {
@@ -1346,5 +1496,191 @@ export const demoStore = {
   async adminUpdatePlusMaintenance(config: PlusMaintenanceConfig): Promise<PlusMaintenanceConfig> {
     localStorage.setItem('dearly_demo_plus_maintenance', JSON.stringify(config));
     return config;
+  },
+
+  async getManualQrisConfig(): Promise<ManualQrisConfig> {
+    const demoSvg =
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" fill="none">
+          <rect width="220" height="220" rx="16" fill="#FFFFFF"/>
+          <rect x="16" y="16" width="52" height="52" rx="6" stroke="#261B1E" stroke-width="8"/>
+          <rect x="30" y="30" width="24" height="24" rx="2" fill="#8B2E46"/>
+          <rect x="152" y="16" width="52" height="52" rx="6" stroke="#261B1E" stroke-width="8"/>
+          <rect x="166" y="30" width="24" height="24" rx="2" fill="#8B2E46"/>
+          <rect x="16" y="152" width="52" height="52" rx="6" stroke="#261B1E" stroke-width="8"/>
+          <rect x="30" y="166" width="24" height="24" rx="2" fill="#8B2E46"/>
+          <rect x="86" y="22" width="12" height="12" fill="#261B1E"/>
+          <rect x="108" y="22" width="12" height="12" fill="#261B1E"/>
+          <rect x="128" y="38" width="12" height="12" fill="#261B1E"/>
+          <rect x="86" y="48" width="24" height="12" fill="#261B1E"/>
+          <rect x="22" y="88" width="12" height="24" fill="#261B1E"/>
+          <rect x="48" y="88" width="24" height="12" fill="#261B1E"/>
+          <rect x="84" y="84" width="52" height="52" rx="10" fill="#8B2E46" fill-opacity="0.12" stroke="#8B2E46" stroke-width="3"/>
+          <text x="110" y="115" text-anchor="middle" font-family="Georgia,serif" font-size="14" font-weight="bold" fill="#8B2E46">QRIS</text>
+          <rect x="152" y="88" width="20" height="12" fill="#261B1E"/>
+          <rect x="184" y="88" width="18" height="24" fill="#261B1E"/>
+          <rect x="152" y="120" width="50" height="12" fill="#261B1E"/>
+          <rect x="86" y="154" width="14" height="24" fill="#261B1E"/>
+          <rect x="112" y="154" width="24" height="12" fill="#261B1E"/>
+          <rect x="152" y="154" width="24" height="24" fill="#261B1E"/>
+          <rect x="188" y="154" width="14" height="50" fill="#261B1E"/>
+          <rect x="112" y="182" width="56" height="18" fill="#261B1E"/>
+        </svg>`
+      );
+    const fallback: ManualQrisConfig = {
+      enabled: true,
+      qris_image_url: demoSvg,
+      merchant_name: 'Dearly Studio (Demo QRIS)',
+      instructions_id:
+        'Scan kode QRIS di atas via e-wallet (GoPay, OVO, DANA, ShopeePay) atau m-banking sesuai nominal, lalu unggah bukti transfer Anda.',
+      instructions_en:
+        'Scan the QRIS code above using your e-wallet or mobile banking app for the exact amount, then upload your payment proof.',
+    };
+    try {
+      const raw = localStorage.getItem('dearly_demo_manual_qris');
+      if (!raw) return fallback;
+      return { ...fallback, ...(JSON.parse(raw) as Partial<ManualQrisConfig>) };
+    } catch {
+      return fallback;
+    }
+  },
+
+  async adminUpdateManualQrisConfig(config: ManualQrisConfig): Promise<ManualQrisConfig> {
+    localStorage.setItem('dearly_demo_manual_qris', JSON.stringify(config));
+    return config;
+  },
+
+  async getMyReferralSummary(): Promise<ReferralSummary> {
+    const db = await getDb();
+    if (!db.currentUserId) throw new Error('Authentication required');
+    const me = db.profiles.find((p) => p.id === db.currentUserId);
+    if (!me) throw new Error('Profile not found');
+
+    if (!me.referral_code) {
+      me.referral_code = generateDemoReferralCode(db);
+      saveDb(db);
+    }
+
+    const list = (db.referrals ?? [])
+      .filter((r) => r.referrer_id === me.id)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    const totalReferred = list.length;
+    const totalPlusDays = list.reduce((sum, r) => sum + (r.plus_days_awarded || 0), 0);
+
+    return {
+      referral_code: me.referral_code,
+      bonus_letter_slots: Math.max(0, Number(me.bonus_letter_slots) || 0),
+      referred_by: me.referred_by ?? null,
+      total_referred: totalReferred,
+      total_plus_days_earned: totalPlusDays,
+      next_plus_milestone_progress: totalReferred % 3,
+      referrals: list.map((r) => {
+        const referredProfile = db.profiles.find((p) => p.id === r.referred_id);
+        return {
+          id: r.id,
+          referred_name: referredProfile?.display_name || 'Teman Dearly',
+          status: r.status,
+          bonus_slots_awarded: r.bonus_slots_awarded,
+          plus_days_awarded: r.plus_days_awarded,
+          created_at: r.created_at,
+        };
+      }),
+    };
+  },
+
+  async applyReferralCode(code: string): Promise<ApplyReferralResult> {
+    const db = await getDb();
+    if (!db.currentUserId) throw new Error('Authentication required');
+    const cleanCode = code.trim().toUpperCase();
+    if (cleanCode.length < 4) throw new Error('Kode referral tidak valid.');
+
+    const me = db.profiles.find((p) => p.id === db.currentUserId);
+    if (!me) throw new Error('Profil tidak ditemukan.');
+
+    if (!db.referrals) db.referrals = [];
+
+    if (me.referred_by || db.referrals.some((r) => r.referred_id === me.id)) {
+      throw new Error('Akun Anda sudah pernah menggunakan kode referral.');
+    }
+
+    // Ensure all existing profiles have a referral code before lookup
+    let assignedAny = false;
+    for (const p of db.profiles) {
+      if (!p.referral_code) {
+        p.referral_code = generateDemoReferralCode(db);
+        assignedAny = true;
+      }
+    }
+    if (assignedAny) saveDb(db);
+
+    const referrer = db.profiles.find((p) => p.referral_code?.toUpperCase() === cleanCode);
+    if (!referrer) throw new Error('Kode referral tidak ditemukan.');
+    if (referrer.id === me.id) {
+      throw new Error('Anda tidak dapat menggunakan kode referral Anda sendiri.');
+    }
+
+    const prevCount = db.referrals.filter(
+      (r) => r.referrer_id === referrer.id && r.status === 'rewarded'
+    ).length;
+
+    let plusDaysAwarded = 0;
+    if ((prevCount + 1) % 3 === 0) {
+      plusDaysAwarded = 7;
+      const premiumPlan = db.plans.find((p) => p.code === 'premium');
+      if (premiumPlan) {
+        const now = Date.now();
+        const existingSub = db.subscriptions.find(
+          (s) =>
+            s.user_id === referrer.id &&
+            s.status === 'active' &&
+            s.plan_id === premiumPlan.id &&
+            (!s.ends_at || new Date(s.ends_at).getTime() > now)
+        );
+        if (existingSub && existingSub.ends_at) {
+          existingSub.ends_at = new Date(
+            new Date(existingSub.ends_at).getTime() + 7 * 24 * 60 * 60 * 1000
+          ).toISOString();
+        } else if (!existingSub) {
+          db.subscriptions.push({
+            id: `sub-ref-${Date.now()}`,
+            user_id: referrer.id,
+            plan_id: premiumPlan.id,
+            status: 'active',
+            starts_at: new Date(now).toISOString(),
+            ends_at: new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            created_at: new Date(now).toISOString(),
+          });
+        }
+      }
+    }
+
+    db.referrals.push({
+      id: `ref-${Date.now()}`,
+      referrer_id: referrer.id,
+      referred_id: me.id,
+      referral_code: cleanCode,
+      status: 'rewarded',
+      bonus_slots_awarded: 1,
+      plus_days_awarded: plusDaysAwarded,
+      created_at: new Date().toISOString(),
+    });
+
+    referrer.bonus_letter_slots = Math.min((referrer.bonus_letter_slots ?? 0) + 1, 20);
+    referrer.updated_at = new Date().toISOString();
+
+    me.referred_by = referrer.id;
+    me.bonus_letter_slots = (me.bonus_letter_slots ?? 0) + 1;
+    me.updated_at = new Date().toISOString();
+
+    saveDb(db);
+
+    return {
+      success: true,
+      referrer_name: referrer.display_name,
+      bonus_slots_awarded: 1,
+      plus_days_awarded: plusDaysAwarded,
+    };
   },
 };

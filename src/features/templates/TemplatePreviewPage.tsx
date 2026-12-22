@@ -277,7 +277,7 @@ export function TemplatePreviewPage() {
                     className="mt-1 text-xl italic text-[#7A2840]"
                     style={{ fontFamily: template.design_config.fontFamily }}
                   >
-                    Ardian
+                    {sample.signature}
                   </p>
                 </div>
               </div>

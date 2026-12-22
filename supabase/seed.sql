@@ -25,7 +25,7 @@ values
     'IDR',
     '{
       "max_letters": -1,
-      "max_photos_per_letter": 10,
+      "max_photos_per_letter": 12,
       "max_voice_seconds": 300,
       "custom_music_upload": true,
       "premium_templates": true,

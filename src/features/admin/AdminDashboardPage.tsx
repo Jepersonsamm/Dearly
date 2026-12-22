@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import {
   Activity,
   Ban,
+  Check,
   CheckCircle2,
+  Clock,
   CreditCard,
   Crown,
   Eye,
@@ -14,6 +16,7 @@ import {
   Pencil,
   Play,
   Plus,
+  QrCode,
   Search,
   Shield,
   Square,
@@ -22,9 +25,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_PLUS_MAINTENANCE } from '@/lib/api';
+import { api, DEFAULT_MANUAL_QRIS, DEFAULT_PLUS_MAINTENANCE } from '@/lib/api';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
+import { useAuthStore } from '@/hooks/useAuthStore';
 import { useToastStore } from '@/hooks/useToastStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { AdminLetterViewerModal } from '@/components/shared/AdminLetterViewerModal';
@@ -34,9 +38,12 @@ import {
   Letter,
   LetterStatus,
   LetterTemplate,
+  ManualQrisConfig,
   MusicTrack,
+  Payment,
   PlusMaintenanceConfig,
   Profile,
+  Subscription,
 } from '@/types';
 
 const BUILTIN_MUSIC_PRESETS = [
@@ -51,6 +58,8 @@ type AdminTab = 'overview' | 'templates' | 'music' | 'payments' | 'announcement'
 export function AdminDashboardPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const currentAdmin = useAuthStore((s) => s.profile);
+  const refreshOwnSubscription = useAuthStore((s) => s.refreshSubscription);
   const showToast = useToastStore((s) => s.showToast);
   const [tab, setTab] = useState<AdminTab>('overview');
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -61,6 +70,18 @@ export function AdminDashboardPage() {
   const [activityLetter, setActivityLetter] = useState<Letter | null>(null);
   const [maintForm, setMaintForm] = useState<PlusMaintenanceConfig>(DEFAULT_PLUS_MAINTENANCE);
   const [savingMaint, setSavingMaint] = useState(false);
+
+  // Manual QRIS & Payment / Plus management state
+  const [qrisForm, setQrisForm] = useState<ManualQrisConfig>(DEFAULT_MANUAL_QRIS);
+  const [uploadingQrisImg, setUploadingQrisImg] = useState(false);
+  const [savingQris, setSavingQris] = useState(false);
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<'all' | 'pending' | 'paid' | 'failed'>('all');
+  const [busyUserPlusId, setBusyUserPlusId] = useState<string | null>(null);
+  const [busyPaymentId, setBusyPaymentId] = useState<string | null>(null);
+  const [rejectingPaymentId, setRejectingPaymentId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [proofViewer, setProofViewer] = useState<{ url: string; payment: Payment } | null>(null);
+  const [loadingProofId, setLoadingProofId] = useState<string | null>(null);
   const [editingTemplate, setEditingTemplate] = useState<LetterTemplate | null>(null);
   const [newTplName, setNewTplName] = useState('');
   const [newTplDesc, setNewTplDesc] = useState('');
@@ -102,11 +123,147 @@ export function AdminDashboardPage() {
     queryFn: () => api.getPlusMaintenance(),
   });
 
+  const { data: savedQris } = useQuery({
+    queryKey: ['platformSettings', 'manual_qris'],
+    queryFn: () => api.getManualQrisConfig(),
+  });
+
   useEffect(() => {
     if (savedMaint) {
       setMaintForm(savedMaint);
     }
   }, [savedMaint]);
+
+  useEffect(() => {
+    if (savedQris) {
+      setQrisForm(savedQris);
+    }
+  }, [savedQris]);
+
+  const handleUploadQrisImage = async (file: File | null) => {
+    if (!file) return;
+    setActionError(null);
+    setUploadingQrisImg(true);
+    try {
+      const url = await api.adminUploadQrisImage(file);
+      const next = { ...qrisForm, qris_image_url: url };
+      setQrisForm(next);
+      const saved = await api.adminUpdateManualQrisConfig(next);
+      setQrisForm(saved);
+      await queryClient.invalidateQueries({ queryKey: ['platformSettings', 'manual_qris'] });
+      showToast('Gambar QRIS berhasil diunggah dan disimpan!', 'success');
+    } catch (err) {
+      const msg = (err as Error).message;
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingQrisImg(false);
+    }
+  };
+
+  const handleSaveQrisConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError(null);
+    setSavingQris(true);
+    try {
+      const updated = await api.adminUpdateManualQrisConfig(qrisForm);
+      setQrisForm(updated);
+      await queryClient.invalidateQueries({ queryKey: ['platformSettings', 'manual_qris'] });
+      showToast('Pengaturan QRIS Manual berhasil disimpan.', 'success');
+    } catch (err) {
+      const msg = (err as Error).message;
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setSavingQris(false);
+    }
+  };
+
+  const handleGrantUserPlus = async (user: Profile, days = 30) => {
+    setBusyUserPlusId(user.id);
+    try {
+      await api.adminGrantUserPlus(user.id, days);
+      await refresh();
+      if (currentAdmin?.id === user.id) {
+        await refreshOwnSubscription();
+      }
+      showToast(
+        `Dearly Plus (+${days} hari) berhasil diaktifkan untuk ${user.display_name || user.email || 'user'}.`,
+        'success'
+      );
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setBusyUserPlusId(null);
+    }
+  };
+
+  const handleRevokeUserPlus = async (user: Profile) => {
+    setBusyUserPlusId(user.id);
+    try {
+      await api.adminRevokeUserPlus(user.id);
+      await refresh();
+      if (currentAdmin?.id === user.id) {
+        await refreshOwnSubscription();
+      }
+      showToast(
+        `Akses Dearly Plus untuk ${user.display_name || user.email || 'user'} dicabut.`,
+        'info'
+      );
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setBusyUserPlusId(null);
+    }
+  };
+
+  const handleApprovePayment = async (pay: Payment) => {
+    if (!currentAdmin) return;
+    setBusyPaymentId(pay.id);
+    try {
+      await api.adminApproveManualPayment(pay.id, currentAdmin.id, 30);
+      await refresh();
+      if (currentAdmin.id === pay.user_id) {
+        await refreshOwnSubscription();
+      }
+      setProofViewer((prev) => (prev?.payment.id === pay.id ? null : prev));
+      showToast('Pembayaran disetujui! Dearly Plus aktif untuk pengguna ini.', 'success');
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setBusyPaymentId(null);
+    }
+  };
+
+  const handleRejectPayment = async (pay: Payment) => {
+    if (!currentAdmin) return;
+    setBusyPaymentId(pay.id);
+    try {
+      await api.adminRejectManualPayment(pay.id, currentAdmin.id, rejectReason);
+      setRejectingPaymentId(null);
+      setRejectReason('');
+      await refresh();
+      setProofViewer((prev) => (prev?.payment.id === pay.id ? null : prev));
+      showToast('Pembayaran ditandai ditolak.', 'info');
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setBusyPaymentId(null);
+    }
+  };
+
+  const handleOpenProof = async (pay: Payment) => {
+    if (!pay.proof_path) return;
+    setLoadingProofId(pay.id);
+    try {
+      const url = await api.getPaymentProofUrl(pay.proof_path);
+      if (url) setProofViewer({ url, payment: pay });
+    } catch (err) {
+      showToast((err as Error).message, 'error');
+    } finally {
+      setLoadingProofId(null);
+    }
+  };
 
   const handleSaveMaintenance = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -442,18 +599,27 @@ export function AdminDashboardPage() {
 
       {/* Tabs */}
       <div className="mt-6 flex flex-wrap gap-2">
-        {(
-          [
-            { id: 'overview', label: 'Users & Letters' },
-            { id: 'templates', label: t('admin.templates') },
-            { id: 'music', label: t('admin.music') },
-            { id: 'payments', label: t('admin.payments') },
-            {
-              id: 'announcement',
-              label: savedMaint?.enabled ? 'Pengumuman (Aktif)' : 'Pengumuman & Maintenance',
-            },
-          ] as { id: AdminTab; label: string }[]
-        ).map((item) => (
+        {(() => {
+          const pendingPayCount = data.payments.filter((p) => p.status === 'pending').length;
+          return (
+            [
+              { id: 'overview', label: 'Users & Letters' },
+              { id: 'templates', label: t('admin.templates') },
+              { id: 'music', label: t('admin.music') },
+              {
+                id: 'payments',
+                label:
+                  pendingPayCount > 0
+                    ? `${t('admin.payments')} (${pendingPayCount} Menunggu)`
+                    : t('admin.payments'),
+              },
+              {
+                id: 'announcement',
+                label: savedMaint?.enabled ? 'Pengumuman (Aktif)' : 'Pengumuman & Maintenance',
+              },
+            ] as { id: AdminTab; label: string }[]
+          );
+        })().map((item) => (
           <button
             key={item.id}
             type="button"
@@ -480,15 +646,19 @@ export function AdminDashboardPage() {
         for (const l of data.letters) {
           letterCountByUser.set(l.user_id, (letterCountByUser.get(l.user_id) ?? 0) + 1);
         }
-        const activePlusUserIds = new Set(
-          data.subscriptions
-            .filter(
-              (s) =>
-                s.status === 'active' &&
-                (!s.ends_at || new Date(s.ends_at).getTime() > Date.now())
-            )
-            .map((s) => s.user_id)
-        );
+        const activeSubByUser = new Map<string, Subscription>();
+        for (const s of data.subscriptions) {
+          const isActive =
+            s.status === 'active' &&
+            (!s.ends_at || new Date(s.ends_at).getTime() > Date.now());
+          if (!isActive) continue;
+          const prev = activeSubByUser.get(s.user_id);
+          const prevEnd = prev?.ends_at ? new Date(prev.ends_at).getTime() : 0;
+          const curEnd = s.ends_at ? new Date(s.ends_at).getTime() : Number.MAX_SAFE_INTEGER;
+          if (!prev || curEnd > prevEnd) {
+            activeSubByUser.set(s.user_id, s);
+          }
+        }
 
         const uq = userSearch.trim().toLowerCase();
         const filteredProfiles = data.profiles.filter(
@@ -541,50 +711,95 @@ export function AdminDashboardPage() {
                 {filteredProfiles.map((p) => {
                   const count = letterCountByUser.get(p.id) ?? 0;
                   const isSelected = selectedUserId === p.id;
-                  const hasPlus = activePlusUserIds.has(p.id);
+                  const activeSub = activeSubByUser.get(p.id);
+                  const hasPlus = Boolean(activeSub);
+                  const isBusyUser = busyUserPlusId === p.id;
 
                   return (
-                    <button
+                    <div
                       key={p.id}
-                      type="button"
-                      onClick={() =>
-                        setSelectedUserId((prev) => (prev === p.id ? null : p.id))
-                      }
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
+                      className={`rounded-xl border p-3 transition ${
                         isSelected
                           ? 'border-[#8B2E46] bg-[#8B2E46]/5 ring-1 ring-[#8B2E46]/30'
                           : 'border-[#EAE0D2] hover:border-[#8B2E46]/50'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate font-semibold text-[#2C1E21]">
-                            {p.display_name || 'Tanpa Nama'}
-                          </p>
-                          {hasPlus && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821]">
-                              <Crown className="h-2.5 w-2.5 text-[#C59B48]" /> Plus
-                            </span>
-                          )}
-                          <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#5C4B4E]">
-                            {p.role}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] text-[#6E5D60]">
-                          {p.email || p.id}
-                        </p>
-                      </div>
-
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                          count > 0
-                            ? 'bg-[#8B2E46]/10 text-[#8B2E46]'
-                            : 'bg-stone-100 text-stone-500'
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedUserId((prev) => (prev === p.id ? null : p.id))
+                        }
+                        className="flex w-full items-center justify-between gap-2 text-left"
                       >
-                        {count} surat
-                      </span>
-                    </button>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate font-semibold text-[#2C1E21]">
+                              {p.display_name || 'Tanpa Nama'}
+                            </p>
+                            {hasPlus && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821]">
+                                <Crown className="h-2.5 w-2.5 text-[#C59B48]" /> Plus
+                              </span>
+                            )}
+                            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#5C4B4E]">
+                              {p.role}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[11px] text-[#6E5D60]">
+                            {p.email || p.id}
+                          </p>
+                          {hasPlus && activeSub?.ends_at && (
+                            <p className="mt-0.5 text-[10px] text-[#8C6821]">
+                              Plus aktif hingga {formatDate(activeSub.ends_at, lang)}
+                            </p>
+                          )}
+                        </div>
+
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            count > 0
+                              ? 'bg-[#8B2E46]/10 text-[#8B2E46]'
+                              : 'bg-stone-100 text-stone-500'
+                          }`}
+                        >
+                          {count} surat
+                        </span>
+                      </button>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F2ECE2] pt-2">
+                        {hasPlus ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusyUser}
+                              onClick={() => handleGrantUserPlus(p, 30)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#8C6821] hover:border-[#C59B48] disabled:opacity-50"
+                            >
+                              <Crown className="h-3 w-3 text-[#C59B48]" />
+                              {isBusyUser ? 'Memproses...' : '+30 Hari Plus'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusyUser}
+                              onClick={() => handleRevokeUserPlus(p)}
+                              className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              Cabut Plus
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusyUser}
+                            onClick={() => handleGrantUserPlus(p, 30)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#C59B48]/20 px-3 py-1 text-[10px] font-semibold text-[#7A5714] hover:bg-[#C59B48]/35 disabled:opacity-50"
+                          >
+                            <Crown className="h-3 w-3 text-[#B6892C]" />
+                            {isBusyUser ? 'Mengaktifkan...' : 'Beri Dearly Plus (30 Hari)'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -1140,34 +1355,337 @@ export function AdminDashboardPage() {
         </div>
       )}
 
-      {tab === 'payments' && (
-        <div className="mt-6 rounded-2xl border border-[#E5D7C6] bg-white p-5 text-xs">
-          {data.payments.length === 0 ? (
-            <p className="text-[#6E5D60]">Belum ada transaksi pembayaran.</p>
-          ) : (
-            <div className="space-y-2">
-              {data.payments.map((pay) => (
-                <div
-                  key={pay.id}
-                  className="flex items-center justify-between rounded-xl border border-[#EAE0D2] p-3"
-                >
+      {tab === 'payments' && (() => {
+        const profileMap = new Map<string, Profile>(
+          data.profiles.map((p) => [p.id, p])
+        );
+        const pendingCount = data.payments.filter((p) => p.status === 'pending').length;
+        const filteredPayments = data.payments.filter(
+          (p) => paymentStatusFilter === 'all' || p.status === paymentStatusFilter
+        );
+
+        return (
+          <div className="mt-6 space-y-6 text-xs">
+            {savedMaint?.enabled && savedMaint.block_checkout && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+                <strong>Catatan:</strong> Opsi <em>Kunci Checkout Baru</em> di tab{' '}
+                <strong>Pengumuman &amp; Maintenance</strong> sedang aktif, sehingga user belum
+                bisa membuka modal QRIS dari halaman Harga sampai Anda menonaktifkannya.
+              </div>
+            )}
+
+            {/* 1. Manual QRIS Config Card */}
+            <form
+              onSubmit={handleSaveQrisConfig}
+              className="space-y-4 rounded-3xl border border-[#E5D7C6] bg-white p-6 shadow-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE8DC] pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#8B2E46]/10 text-[#8B2E46]">
+                    <QrCode className="h-4 w-4" />
+                  </span>
                   <div>
-                    <p className="font-semibold">
-                      {formatCurrencyIDR(pay.amount, pay.currency)} · {pay.provider}
-                    </p>
+                    <h2 className="font-serif text-lg font-bold text-[#2C1E21]">
+                      Pengaturan QRIS Manual
+                    </h2>
                     <p className="text-[#6E5D60]">
-                      Ref: {pay.provider_reference || '-'} · {formatDate(pay.created_at, lang)}
+                      QRIS hanya ditampilkan saat user menekan tombol pembayaran Dearly Plus.
                     </p>
                   </div>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
-                    {pay.status}
-                  </span>
                 </div>
-              ))}
+
+                <label className="flex cursor-pointer items-center gap-2 rounded-full border border-[#EAE0D2] bg-[#FAF7F2] px-3.5 py-1.5 font-semibold text-[#2C1E21]">
+                  <input
+                    type="checkbox"
+                    checked={qrisForm.enabled}
+                    onChange={(e) =>
+                      setQrisForm((prev) => ({ ...prev, enabled: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#8B2E46]"
+                  />
+                  Aktifkan QRIS Manual
+                </label>
+              </div>
+
+              <div className="grid gap-5 md:grid-cols-12">
+                <div className="space-y-2.5 md:col-span-4">
+                  <p className="font-semibold text-[#2C1E21]">Gambar Kode QRIS</p>
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-[#E5D7C6] bg-[#FAF6F0]/50 p-4 text-center">
+                    {qrisForm.qris_image_url ? (
+                      <img
+                        src={qrisForm.qris_image_url}
+                        alt="QRIS Merchant"
+                        className="max-h-44 rounded-xl border border-[#EAE0D2] bg-white object-contain p-1"
+                      />
+                    ) : (
+                      <div className="py-8 text-[#8C7A7D]">
+                        <QrCode className="mx-auto h-8 w-8 opacity-50" />
+                        <p className="mt-2">Belum ada gambar QRIS</p>
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#8B2E46] px-3.5 py-1.5 font-semibold text-white hover:bg-[#6D2135]">
+                        <Upload className="h-3.5 w-3.5" />
+                        {uploadingQrisImg ? 'Mengunggah...' : 'Unggah Gambar QRIS'}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                          disabled={uploadingQrisImg}
+                          onChange={(e) =>
+                            handleUploadQrisImage(e.target.files?.[0] ?? null)
+                          }
+                          className="hidden"
+                        />
+                      </label>
+                      {qrisForm.qris_image_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQrisForm((prev) => ({ ...prev, qris_image_url: '' }))
+                          }
+                          className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 md:col-span-8">
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#2C1E21]">
+                      Nama Merchant / Pemilik QRIS
+                    </label>
+                    <input
+                      type="text"
+                      value={qrisForm.merchant_name}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, merchant_name: e.target.value }))
+                      }
+                      placeholder="mis. Dearly Studio"
+                      className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs focus:border-[#8B2E46] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#2C1E21]">
+                      Instruksi Pembayaran (Indonesia)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={qrisForm.instructions_id}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, instructions_id: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs focus:border-[#8B2E46] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#2C1E21]">
+                      Payment Instructions (English)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={qrisForm.instructions_en}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, instructions_en: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs focus:border-[#8B2E46] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="submit"
+                      disabled={savingQris}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46] px-5 py-2 font-semibold text-white hover:bg-[#6D2135] disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {savingQris ? 'Menyimpan...' : 'Simpan Pengaturan QRIS'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+
+            {/* 2. Payment Verification Queue & History */}
+            <div className="rounded-3xl border border-[#E5D7C6] bg-white p-6 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+                <div>
+                  <h2 className="font-serif text-lg font-bold text-[#2C1E21]">
+                    Verifikasi Bukti &amp; Riwayat Pembayaran
+                  </h2>
+                  <p className="text-[#6E5D60]">
+                    Periksa bukti transfer QRIS manual lalu setujui untuk langsung mengaktifkan Dearly Plus 30 hari.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: `Semua (${data.payments.length})` },
+                      { id: 'pending', label: `Menunggu (${pendingCount})` },
+                      { id: 'paid', label: 'Lunas' },
+                      { id: 'failed', label: 'Ditolak' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setPaymentStatusFilter(f.id)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                        paymentStatusFilter === f.id
+                          ? 'bg-[#8B2E46] text-white'
+                          : 'border border-[#DFD3C3] bg-[#FAF7F2] text-[#5C4B4E]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredPayments.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-[#D8C9B8] bg-[#FAF6F0]/50 py-8 text-center text-[#6E5D60]">
+                  Tidak ada transaksi pembayaran untuk filter ini.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {filteredPayments.map((pay) => {
+                    const payer = profileMap.get(pay.user_id);
+                    const isBusyPay = busyPaymentId === pay.id;
+                    const isRejectingThis = rejectingPaymentId === pay.id;
+
+                    return (
+                      <div
+                        key={pay.id}
+                        className="rounded-2xl border border-[#EAE0D2] bg-[#FAF7F2]/40 p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-sm text-[#2C1E21]">
+                                {payer?.display_name || payer?.email || pay.user_id.slice(0, 8)}
+                              </p>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  pay.status === 'paid'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : pay.status === 'pending'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-rose-100 text-rose-700'
+                                }`}
+                              >
+                                {pay.status === 'pending' && <Clock className="h-3 w-3" />}
+                                {pay.status === 'pending'
+                                  ? 'Menunggu Verifikasi'
+                                  : pay.status === 'paid'
+                                    ? 'Lunas'
+                                    : pay.status === 'failed'
+                                      ? 'Ditolak'
+                                      : pay.status}
+                              </span>
+                            </div>
+
+                            <p className="text-[#5C4B4E]">
+                              <strong>{formatCurrencyIDR(pay.amount, pay.currency)}</strong> ·{' '}
+                              {pay.provider === 'qris_manual' ? 'QRIS Manual' : pay.provider} · Ref:{' '}
+                              <span className="font-mono">{pay.provider_reference || '-'}</span>
+                            </p>
+                            <p className="text-[11px] text-[#6E5D60]">
+                              {payer?.email ? `${payer.email} · ` : ''}
+                              {formatDate(pay.created_at, lang)}
+                              {pay.sender_name ? ` · Pengirim: ${pay.sender_name}` : ''}
+                            </p>
+                            {pay.note && (
+                              <p className="text-[11px] italic text-[#6E5D60]">
+                                Catatan: {pay.note}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {pay.proof_path && (
+                              <button
+                                type="button"
+                                disabled={loadingProofId === pay.id}
+                                onClick={() => handleOpenProof(pay)}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#DFD3C3] bg-white px-3 py-1.5 font-semibold text-[#5C4B4E] hover:border-[#8B2E46] hover:text-[#8B2E46] disabled:opacity-50"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                {loadingProofId === pay.id ? 'Memuat...' : 'Lihat Bukti'}
+                              </button>
+                            )}
+
+                            {pay.status === 'pending' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusyPay}
+                                  onClick={() => handleApprovePayment(pay)}
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {isBusyPay ? 'Memproses...' : 'Setujui & Aktifkan Plus'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusyPay}
+                                  onClick={() => {
+                                    setRejectingPaymentId(isRejectingThis ? null : pay.id);
+                                    setRejectReason('');
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                  Tolak
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        {isRejectingThis && (
+                          <div className="mt-3 flex flex-col gap-2 border-t border-[#EAE0D2] pt-3 sm:flex-row">
+                            <input
+                              type="text"
+                              value={rejectReason}
+                              onChange={(e) => setRejectReason(e.target.value)}
+                              placeholder="Alasan penolakan (opsional, mis. nominal tidak sesuai / bukti buram)"
+                              className="flex-1 rounded-xl border border-[#DFD3C3] bg-white px-3 py-1.5 text-xs focus:border-rose-500 focus:outline-none"
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusyPay}
+                                onClick={() => handleRejectPayment(pay)}
+                                className="rounded-full bg-rose-600 px-4 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                              >
+                                Konfirmasi Tolak
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRejectingPaymentId(null);
+                                  setRejectReason('');
+                                }}
+                                className="rounded-full border border-[#DFD3C3] bg-white px-3 py-1.5 font-semibold text-[#5C4B4E]"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {tab === 'announcement' && (
         <form
@@ -1364,6 +1882,59 @@ export function AdminDashboardPage() {
         letter={activityLetter}
         onClose={() => setActivityLetter(null)}
       />
+
+      {proofViewer && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={() => setProofViewer(null)}
+        >
+          <div
+            className="relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3 border-b border-[#EFE8DC] pb-3">
+              <div>
+                <p className="font-serif text-base font-bold text-[#2C1E21]">
+                  Bukti Pembayaran · {proofViewer.payment.provider_reference || '-'}
+                </p>
+                <p className="text-xs text-[#6E5D60]">
+                  {formatCurrencyIDR(proofViewer.payment.amount, proofViewer.payment.currency)}
+                  {proofViewer.payment.sender_name
+                    ? ` · Pengirim: ${proofViewer.payment.sender_name}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofViewer(null)}
+                className="rounded-full p-1.5 text-[#6E5D60] hover:bg-[#FAF6F0]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <img
+              src={proofViewer.url}
+              alt="Bukti Pembayaran User"
+              className="mx-auto max-h-[62vh] w-auto rounded-2xl border border-[#EAE0D2] object-contain"
+            />
+
+            {proofViewer.payment.status === 'pending' && (
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#EFE8DC] pt-3 text-xs">
+                <button
+                  type="button"
+                  disabled={busyPaymentId === proofViewer.payment.id}
+                  onClick={() => handleApprovePayment(proofViewer.payment)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Setujui &amp; Aktifkan Plus
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

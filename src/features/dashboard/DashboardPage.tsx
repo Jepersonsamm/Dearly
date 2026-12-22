@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Crown, Eye, Heart, Mail, PenLine, Send, Sparkles } from 'lucide-react';
+import { Camera, Crown, Eye, Gift, Heart, Mail, PenLine, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { getEffectiveLimits, isPlusSubscription } from '@/lib/planLimits';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { useToastStore } from '@/hooks/useToastStore';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatDate } from '@/lib/utils';
 import { encodeUrlParam } from '@/lib/urlParam';
@@ -12,8 +13,9 @@ import { encodeUrlParam } from '@/lib/urlParam';
 export function DashboardPage() {
   const { t, i18n } = useTranslation();
   const { profile, subscription } = useAuthStore();
+  const showToast = useToastStore((s) => s.showToast);
   const queryClient = useQueryClient();
-  const limits = getEffectiveLimits(subscription);
+  const limits = getEffectiveLimits(subscription, profile?.bonus_letter_slots);
   const isPlus = isPlusSubscription(subscription);
 
   const { data: letters = [], isLoading } = useQuery({
@@ -32,6 +34,17 @@ export function DashboardPage() {
     if (!profile) return;
     await api.toggleFavorite(profile.id, letterId);
     queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+  };
+
+  const handleDeleteLetter = async (letterId: string) => {
+    if (!profile || !window.confirm(t('letters.confirmDelete'))) return;
+    await api.deleteLetter(profile.id, letterId);
+    await queryClient.invalidateQueries({ queryKey: ['letters', profile.id] });
+    await queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+    showToast(
+      i18n.language === 'en' ? 'Letter deleted.' : 'Surat berhasil dihapus.',
+      'info'
+    );
   };
 
   const publishedCount = letters.filter((l) => l.status === 'published').length;
@@ -74,12 +87,51 @@ export function DashboardPage() {
           <p className="mt-1 text-sm text-[#6E5D60]">{t('dashboard.subtitle')}</p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!quotaReached && (
+            <Link
+              to="/letters/create?format=scrapbook"
+              className="inline-flex items-center gap-2 rounded-full border border-[#DFD3C3] bg-white px-4 py-2.5 text-sm font-semibold text-[#7A2840] shadow-2xs transition hover:border-[#8B2E46]"
+            >
+              <Camera className="h-4 w-4" />
+              {lang === 'en' ? 'New Scrapbook' : 'Buat Scrapbook'}
+            </Link>
+          )}
+          <Link
+            to={quotaReached ? '/pricing' : '/letters/create'}
+            className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#6D2135]"
+          >
+            {quotaReached ? <Crown className="h-4 w-4 text-[#F2D08A]" /> : <Sparkles className="h-4 w-4" />}
+            {quotaReached ? 'Upgrade ke Dearly Plus' : t('nav.createLetter')}
+          </Link>
+        </div>
+      </div>
+
+      {/* Referral Banner */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#DFD3C3] bg-gradient-to-r from-[#FAF3E8] to-[#F6E8EC] px-5 py-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8B2E46]/10 text-[#8B2E46]">
+            <Gift className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="font-serif text-sm font-bold text-[#2C1E21]">
+              {lang === 'en'
+                ? 'Invite friends, get free letter slots & Dearly Plus!'
+                : 'Ajak teman, dapat slot surat & Dearly Plus gratis!'}
+            </p>
+            <p className="text-xs text-[#6E5D60]">
+              {lang === 'en'
+                ? '+1 slot per friend. Every 3 friends earns 7 days of Dearly Plus.'
+                : '+1 slot per teman. Tiap 3 teman dapat 7 hari Dearly Plus gratis.'}
+            </p>
+          </div>
+        </div>
         <Link
-          to={quotaReached ? '/pricing' : '/letters/create'}
-          className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#6D2135]"
+          to="/referrals"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#8B2E46]/30 bg-white px-4 py-2 text-xs font-semibold text-[#8B2E46] transition hover:bg-[#8B2E46] hover:text-white"
         >
-          {quotaReached ? <Crown className="h-4 w-4 text-[#F2D08A]" /> : <Sparkles className="h-4 w-4" />}
-          {quotaReached ? 'Upgrade ke Dearly Plus' : t('nav.createLetter')}
+          <Gift className="h-3.5 w-3.5" />
+          {lang === 'en' ? 'Open Referral Program' : 'Buka Program Referral'}
         </Link>
       </div>
 
@@ -137,13 +189,18 @@ export function DashboardPage() {
                     className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5D7C6] bg-white p-4 transition hover:border-[#8B2E46]/40"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <Link
                           to={`/letters/${encodeUrlParam(letter.id)}/edit`}
                           className="truncate font-serif text-lg font-semibold text-[#2C1E21] hover:text-[#8B2E46]"
                         >
                           {letter.title}
                         </Link>
+                        {letter.design_config?.format === 'scrapbook' && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#C59B48]/20 px-2 py-0.5 text-[10px] font-semibold text-[#8C6821]">
+                            <Camera className="h-3 w-3" /> Scrapbook
+                          </span>
+                        )}
                         <StatusBadge status={letter.status} />
                       </div>
                       <p className="mt-1 text-xs text-[#6E5D60]">
@@ -169,6 +226,14 @@ export function DashboardPage() {
                       >
                         {t('letters.edit')}
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLetter(letter.id)}
+                        className="rounded-full border border-[#DFD3C3] p-1.5 text-rose-600 hover:border-rose-300 hover:bg-rose-50"
+                        title={t('letters.delete')}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
                 );

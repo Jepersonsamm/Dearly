@@ -6,6 +6,7 @@ import {
   Activity,
   Archive,
   Ban,
+  Camera,
   Check,
   Copy,
   CopyPlus,
@@ -45,10 +46,11 @@ export function LettersListPage() {
   const { profile, subscription } = useAuthStore();
   const showToast = useToastStore((s) => s.showToast);
   const queryClient = useQueryClient();
-  const limits = getEffectiveLimits(subscription);
+  const limits = getEffectiveLimits(subscription, profile?.bonus_letter_slots);
   const isPlus = isPlusSubscription(subscription);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<LetterStatus | 'all'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'letter' | 'scrapbook'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [qrLetter, setQrLetter] = useState<Letter | null>(null);
@@ -68,12 +70,14 @@ export function LettersListPage() {
 
   const filtered = letters.filter((l) => {
     const matchStatus = statusFilter === 'all' || l.status === statusFilter;
+    const itemFormat = l.design_config?.format === 'scrapbook' ? 'scrapbook' : 'letter';
+    const matchFormat = formatFilter === 'all' || itemFormat === formatFilter;
     const q = search.trim().toLowerCase();
     const matchSearch =
       !q ||
       l.title.toLowerCase().includes(q) ||
       l.recipient_name.toLowerCase().includes(q);
-    return matchStatus && matchSearch;
+    return matchStatus && matchFormat && matchSearch;
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['letters', profile?.id] });
@@ -153,7 +157,9 @@ export function LettersListPage() {
   const handleDelete = async (id: string) => {
     if (!profile || !window.confirm(t('letters.confirmDelete'))) return;
     await api.deleteLetter(profile.id, id);
-    refresh();
+    await refresh();
+    await queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+    showToast(lang === 'en' ? 'Letter deleted.' : 'Surat berhasil dihapus.', 'info');
   };
 
   const handleToggleFav = async (id: string) => {
@@ -188,13 +194,24 @@ export function LettersListPage() {
             {isPlus ? 'Dearly Plus' : `${letters.length}/${limits.max_letters} (Free)`}
           </Link>
         </div>
-        <Link
-          to={quotaReached ? '/pricing' : '/letters/create'}
-          className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#6D2135]"
-        >
-          {quotaReached ? <Crown className="h-4 w-4 text-[#F2D08A]" /> : <PenLine className="h-4 w-4" />}
-          {quotaReached ? 'Upgrade Dearly Plus' : t('nav.createLetter')}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!quotaReached && (
+            <Link
+              to="/letters/create?format=scrapbook"
+              className="inline-flex items-center gap-2 rounded-full border border-[#DFD3C3] bg-white px-4 py-2.5 text-sm font-semibold text-[#7A2840] hover:border-[#8B2E46]"
+            >
+              <Camera className="h-4 w-4" />
+              {lang === 'en' ? 'New Scrapbook' : 'Buat Scrapbook'}
+            </Link>
+          )}
+          <Link
+            to={quotaReached ? '/pricing' : '/letters/create'}
+            className="inline-flex items-center gap-2 rounded-full bg-[#8B2E46] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#6D2135]"
+          >
+            {quotaReached ? <Crown className="h-4 w-4 text-[#F2D08A]" /> : <PenLine className="h-4 w-4" />}
+            {quotaReached ? 'Upgrade Dearly Plus' : t('nav.createLetter')}
+          </Link>
+        </div>
       </div>
 
       {/* Filters */}
@@ -211,6 +228,26 @@ export function LettersListPage() {
         </div>
 
         <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: 'all', label: lang === 'en' ? 'All Formats' : 'Semua Format' },
+              { id: 'letter', label: lang === 'en' ? 'Letters' : 'Surat' },
+              { id: 'scrapbook', label: 'Scrapbook' },
+            ] as const
+          ).map((fmt) => (
+            <button
+              key={fmt.id}
+              type="button"
+              onClick={() => setFormatFilter(fmt.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                formatFilter === fmt.id
+                  ? 'bg-[#C59B48]/25 text-[#6B4E16] ring-1 ring-[#C59B48]'
+                  : 'border border-[#DFD3C3] bg-white text-[#5C4B4E] hover:border-[#C59B48]'
+              }`}
+            >
+              {fmt.label}
+            </button>
+          ))}
           {STATUSES.map((st) => (
             <button
               key={st}
@@ -254,6 +291,11 @@ export function LettersListPage() {
                     >
                       {letter.title}
                     </Link>
+                    {letter.design_config?.format === 'scrapbook' && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#C59B48]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#8C6821]">
+                        <Camera className="h-3 w-3" /> Scrapbook
+                      </span>
+                    )}
                     <StatusBadge status={letter.status} />
                   </div>
                   <p className="mt-1 text-xs text-[#6E5D60]">

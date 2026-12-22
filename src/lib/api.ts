@@ -1,15 +1,18 @@
 import {
+  ApplyReferralResult,
   Letter,
   LetterDesignConfig,
   LetterEvent,
   LetterMedia,
   LetterTemplate,
+  ManualQrisConfig,
   MediaType,
   MusicTrack,
   Payment,
   PlusMaintenanceConfig,
   Profile,
   PublicLetterResponse,
+  ReferralSummary,
   Subscription,
   SubscriptionPlan,
 } from '@/types';
@@ -45,6 +48,16 @@ export const DEFAULT_PLUS_MAINTENANCE: PlusMaintenanceConfig = {
   title_en: 'Dearly Plus Upgrade Under Maintenance',
   message_en:
     'New Dearly Plus upgrades and payments are temporarily under maintenance. You can still write and share free letters as usual.',
+};
+
+export const DEFAULT_MANUAL_QRIS: ManualQrisConfig = {
+  enabled: true,
+  qris_image_url: '',
+  merchant_name: 'Dearly',
+  instructions_id:
+    'Scan kode QRIS di atas via e-wallet (GoPay, OVO, DANA, ShopeePay) atau m-banking sesuai nominal, lalu unggah bukti transfer Anda.',
+  instructions_en:
+    'Scan the QRIS code above using your e-wallet or mobile banking app for the exact amount, then upload your payment proof.',
 };
 
 export const api = {
@@ -434,10 +447,10 @@ export const api = {
         letter: {
           id: 'showcase-demo-letter',
           title: 'Untuk Sore yang Selalu Kutunggu',
-          recipient_name: 'Raka Pratama',
+          recipient_name: 'Madeline',
           content:
-            '<p>Halo Raka,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
-          design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Madeline' },
+            '<p>Halo Madeline,</p><p>Terima kasih sudah menjadi alasan kenapa hari-hari biasa terasa seperti sesuatu yang patut dirayakan. Kadang hal-hal kecil—seperti secangkir kopi hangat dan obrolan singkat sebelum malam—justru yang paling ingin aku simpan lama.</p><blockquote><em>"A little letter, a lot of feelings."</em></blockquote><p>Semoga surat kecil ini membuatmu tersenyum hari ini, sama seperti caramu membuatku merasa pulang.</p>',
+          design_config: { ...DEFAULT_DESIGN_CONFIG, signature: 'Dengan hangat, Samuel' },
           published_at: new Date().toISOString(),
           view_count: 1,
           max_views: null,
@@ -615,6 +628,194 @@ export const api = {
     return (data ?? []) as Payment[];
   },
 
+  async submitManualQrisPayment(
+    userId: string,
+    params: { file: File; senderName?: string; note?: string }
+  ): Promise<Payment> {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedMimes.includes(params.file.type)) {
+      throw new Error('Format bukti pembayaran harus JPG, PNG, atau WEBP.');
+    }
+    if (params.file.size > 5 * 1024 * 1024) {
+      throw new Error('Ukuran gambar bukti maksimal 5 MB.');
+    }
+    if (!supabase) {
+      const proofDataUrl = await fileToDataUrl(params.file);
+      return demoStore.submitManualQrisPayment(userId, {
+        proofDataUrl,
+        senderName: params.senderName,
+        note: params.note,
+      });
+    }
+
+    const ext = params.file.name.split('.').pop()?.toLowerCase() || 'png';
+    const storagePath = `${userId}/${crypto.randomUUID()}.${ext}`;
+    const { error: uploadErr } = await supabase.storage
+      .from('payment-proofs')
+      .upload(storagePath, params.file, { contentType: params.file.type, upsert: false });
+    if (uploadErr) throw new Error(uploadErr.message);
+
+    try {
+      const { data: plan, error: planErr } = await supabase
+        .from('subscription_plans')
+        .select('price, currency')
+        .eq('code', 'premium')
+        .single();
+      if (planErr || !plan) throw new Error('Paket Dearly Plus tidak ditemukan.');
+
+      const reference = `QRIS-${Date.now().toString(36).toUpperCase()}`;
+      const { data, error } = await supabase
+        .from('payments')
+        .insert({
+          user_id: userId,
+          subscription_id: null,
+          provider: 'qris_manual',
+          provider_reference: reference,
+          amount: plan.price,
+          currency: plan.currency || 'IDR',
+          status: 'pending',
+          paid_at: null,
+          proof_path: storagePath,
+          sender_name: params.senderName?.trim() || null,
+          note: params.note?.trim() || null,
+        })
+        .select('*')
+        .single();
+
+      if (error) throw new Error(error.message);
+      return data as Payment;
+    } catch (err) {
+      await supabase.storage.from('payment-proofs').remove([storagePath]).catch(() => {});
+      throw err;
+    }
+  },
+
+  async getPaymentProofUrl(proofPath: string): Promise<string | null> {
+    if (!proofPath) return null;
+    if (proofPath.startsWith('data:') || proofPath.startsWith('http://') || proofPath.startsWith('https://')) {
+      return proofPath;
+    }
+    if (!supabase) return null;
+    const { data, error } = await supabase.storage
+      .from('payment-proofs')
+      .createSignedUrl(proofPath, 3600);
+    if (error) throw new Error(error.message);
+    return data?.signedUrl ?? null;
+  },
+
+  async adminGrantUserPlus(userId: string, days = 30): Promise<Subscription> {
+    if (!supabase) return demoStore.adminGrantUserPlus(userId, days);
+    const { data: plan, error: planErr } = await supabase
+      .from('subscription_plans')
+      .select('*')
+      .eq('code', 'premium')
+      .single();
+    if (planErr || !plan) throw new Error('Paket Dearly Plus tidak ditemukan.');
+
+    const now = new Date();
+    const { data: currentActive } = await supabase
+      .from('subscriptions')
+      .select('id, ends_at')
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .order('ends_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const currentEndsAtMs = currentActive?.ends_at
+      ? new Date(currentActive.ends_at).getTime()
+      : 0;
+    const baseMs = currentEndsAtMs > now.getTime() ? currentEndsAtMs : now.getTime();
+    const endsAt = new Date(baseMs + days * 24 * 60 * 60 * 1000);
+
+    await supabase
+      .from('subscriptions')
+      .update({ status: 'canceled' })
+      .eq('user_id', userId)
+      .eq('status', 'active');
+
+    const { data: sub, error: subErr } = await supabase
+      .from('subscriptions')
+      .insert({
+        user_id: userId,
+        plan_id: plan.id,
+        status: 'active',
+        starts_at: now.toISOString(),
+        ends_at: endsAt.toISOString(),
+      })
+      .select('*, plan:subscription_plans(*)')
+      .single();
+    if (subErr || !sub) throw new Error(subErr?.message || 'Gagal mengaktifkan Dearly Plus.');
+    return sub as Subscription;
+  },
+
+  async adminRevokeUserPlus(userId: string): Promise<void> {
+    if (!supabase) return demoStore.adminRevokeUserPlus(userId);
+    const { error } = await supabase
+      .from('subscriptions')
+      .update({ status: 'canceled', ends_at: new Date().toISOString() })
+      .eq('user_id', userId)
+      .eq('status', 'active');
+    if (error) throw new Error(error.message);
+  },
+
+  async adminApproveManualPayment(
+    paymentId: string,
+    adminUserId: string,
+    days = 30
+  ): Promise<Payment> {
+    if (!supabase) return demoStore.adminApproveManualPayment(paymentId, adminUserId, days);
+    const { data: existing, error: findErr } = await supabase
+      .from('payments')
+      .select('*')
+      .eq('id', paymentId)
+      .single();
+    if (findErr || !existing) throw new Error('Data pembayaran tidak ditemukan.');
+    if (existing.status === 'paid') return existing as Payment;
+
+    const sub = await this.adminGrantUserPlus(existing.user_id, days);
+    const nowIso = new Date().toISOString();
+    const { data: updated, error: updErr } = await supabase
+      .from('payments')
+      .update({
+        status: 'paid',
+        subscription_id: sub.id,
+        paid_at: nowIso,
+        reviewed_at: nowIso,
+        reviewed_by: adminUserId,
+      })
+      .eq('id', paymentId)
+      .select('*')
+      .single();
+    if (updErr || !updated) throw new Error(updErr?.message || 'Gagal memperbarui status pembayaran.');
+    return updated as Payment;
+  },
+
+  async adminRejectManualPayment(
+    paymentId: string,
+    adminUserId: string,
+    reason?: string
+  ): Promise<Payment> {
+    if (!supabase) return demoStore.adminRejectManualPayment(paymentId, adminUserId, reason);
+    const nowIso = new Date().toISOString();
+    const patch: Record<string, unknown> = {
+      status: 'failed',
+      reviewed_at: nowIso,
+      reviewed_by: adminUserId,
+    };
+    if (reason && reason.trim()) {
+      patch.note = reason.trim();
+    }
+    const { data: updated, error } = await supabase
+      .from('payments')
+      .update(patch)
+      .eq('id', paymentId)
+      .select('*')
+      .single();
+    if (error || !updated) throw new Error(error?.message || 'Gagal menolak pembayaran.');
+    return updated as Payment;
+  },
+
   async adminGetOverview() {
     if (!supabase) return demoStore.adminGetOverview();
     const [profiles, templates, musicTracks, letters, payments, subscriptions, plans] =
@@ -632,7 +833,7 @@ export const api = {
       templates: (templates.data ?? []) as LetterTemplate[],
       musicTracks: (musicTracks.data ?? []) as MusicTrack[],
       letters: (letters.data ?? []) as Letter[],
-      payments: (payments.data ?? []) as any[],
+      payments: (payments.data ?? []) as Payment[],
       subscriptions: (subscriptions.data ?? []) as Subscription[],
       plans: (plans.data ?? []) as SubscriptionPlan[],
     };
@@ -803,5 +1004,75 @@ export const api = {
       ...DEFAULT_PLUS_MAINTENANCE,
       ...((data?.value as Partial<PlusMaintenanceConfig>) ?? config),
     };
+  },
+
+  async getManualQrisConfig(): Promise<ManualQrisConfig> {
+    if (!supabase) return demoStore.getManualQrisConfig();
+    const { data, error } = await supabase
+      .from('platform_settings')
+      .select('value')
+      .eq('key', 'manual_qris')
+      .maybeSingle();
+    if (error || !data?.value) return DEFAULT_MANUAL_QRIS;
+    return {
+      ...DEFAULT_MANUAL_QRIS,
+      ...(data.value as Partial<ManualQrisConfig>),
+    };
+  },
+
+  async adminUploadQrisImage(file: File): Promise<string> {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
+    if (!allowedMimes.includes(file.type)) {
+      throw new Error('Format gambar QRIS harus PNG, JPG, WEBP, atau SVG.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Ukuran gambar QRIS maksimal 5 MB.');
+    }
+    if (!supabase) return fileToDataUrl(file);
+    const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
+    const path = `qris/qris-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from('template-assets')
+      .upload(path, file, { contentType: file.type, upsert: true });
+    if (error) throw new Error(error.message);
+    const { data } = supabase.storage.from('template-assets').getPublicUrl(path);
+    return data.publicUrl;
+  },
+
+  async adminUpdateManualQrisConfig(config: ManualQrisConfig): Promise<ManualQrisConfig> {
+    if (!supabase) return demoStore.adminUpdateManualQrisConfig(config);
+    const { data, error } = await supabase
+      .from('platform_settings')
+      .upsert(
+        {
+          key: 'manual_qris',
+          value: config,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' }
+      )
+      .select('value')
+      .single();
+    if (error) throw new Error(error.message);
+    return {
+      ...DEFAULT_MANUAL_QRIS,
+      ...((data?.value as Partial<ManualQrisConfig>) ?? config),
+    };
+  },
+
+  async getMyReferralSummary(): Promise<ReferralSummary> {
+    if (!supabase) return demoStore.getMyReferralSummary();
+    const { data, error } = await supabase.rpc('get_my_referral_summary');
+    if (error) throw new Error(error.message);
+    return data as ReferralSummary;
+  },
+
+  async applyReferralCode(code: string): Promise<ApplyReferralResult> {
+    if (!supabase) return demoStore.applyReferralCode(code);
+    const { data, error } = await supabase.rpc('apply_referral_code', {
+      p_code: code.trim().toUpperCase(),
+    });
+    if (error) throw new Error(error.message);
+    return data as ApplyReferralResult;
   },
 };

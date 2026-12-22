@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Mail } from 'lucide-react';
+import { Gift, Mail } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { useToastStore } from '@/hooks/useToastStore';
@@ -13,13 +13,17 @@ const registerSchema = z.object({
   displayName: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
+  referralCode: z.string().optional(),
 });
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
 export function RegisterPage() {
   const { t, i18n } = useTranslation();
+  const isEn = i18n.language === 'en';
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const refFromUrl = (searchParams.get('ref') || '').trim().toUpperCase();
   const setProfile = useAuthStore((s) => s.setProfile);
   const showToast = useToastStore((s) => s.showToast);
   const [error, setError] = useState<string | null>(null);
@@ -30,18 +34,38 @@ export function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
+    defaultValues: {
+      referralCode: refFromUrl,
+    },
   });
 
   const onSubmit = async (values: RegisterForm) => {
     setError(null);
     try {
-      const lang = i18n.language === 'en' ? 'en' : 'id';
+      const lang = isEn ? 'en' : 'id';
       const profile = await api.signUp(values.email, values.password, values.displayName, lang);
-      setProfile(profile);
+      let finalProfile = profile;
+      const cleanRef = (values.referralCode || '').trim().toUpperCase();
+      if (cleanRef) {
+        try {
+          const refRes = await api.applyReferralCode(cleanRef);
+          const refreshed = await api.getSessionProfile();
+          if (refreshed) finalProfile = refreshed;
+          showToast(
+            isEn
+              ? `Bonus +${refRes.bonus_slots_awarded} free letter slot unlocked from ${refRes.referrer_name}!`
+              : `Bonus +${refRes.bonus_slots_awarded} slot surat gratis didapat dari ${refRes.referrer_name}!`,
+            'success'
+          );
+        } catch (refErr) {
+          showToast((refErr as Error).message, 'info');
+        }
+      }
+      setProfile(finalProfile);
       showToast(
         t('auth.loginSuccessToast', {
-          name: profile.display_name || values.displayName,
-          defaultValue: `Berhasil masuk! Selamat datang, ${profile.display_name || values.displayName}.`,
+          name: finalProfile.display_name || values.displayName,
+          defaultValue: `Berhasil masuk! Selamat datang, ${finalProfile.display_name || values.displayName}.`,
         }),
         'success'
       );
@@ -113,6 +137,26 @@ export function RegisterPage() {
             />
             {errors.password && (
               <p className="mt-1 text-xs text-rose-600">{errors.password.message}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#5C4B4E]">
+              <Gift className="h-3.5 w-3.5 text-[#8B2E46]" />
+              {isEn ? 'Referral Code (optional)' : 'Kode Referral (opsional)'}
+            </label>
+            <input
+              type="text"
+              {...register('referralCode')}
+              className="w-full rounded-xl border border-[#DFD3C3] bg-[#FAF6F0]/40 px-3.5 py-2.5 font-mono text-sm uppercase focus:border-[#8B2E46] focus:outline-none"
+              placeholder="DEAR-XXXXXX"
+            />
+            {refFromUrl && (
+              <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                {isEn
+                  ? 'Invite code applied! You’ll receive +1 bonus free letter slot.'
+                  : 'Kode undangan terpasang! Kamu akan dapat +1 bonus slot surat gratis.'}
+              </p>
             )}
           </div>
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, CreditCard, Crown, Lock, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, CreditCard, Crown, Eye, Lock, RefreshCw, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { setAppLanguage } from '@/lib/i18n';
 import { isPlusSubscription } from '@/lib/planLimits';
@@ -21,6 +21,8 @@ export function SettingsPage() {
   const [saved, setSaved] = useState(false);
 
   const [verifyingOrderId, setVerifyingOrderId] = useState<string | null>(null);
+  const [proofViewerUrl, setProofViewerUrl] = useState<string | null>(null);
+  const [loadingProofId, setLoadingProofId] = useState<string | null>(null);
   const [paymentNotice, setPaymentNotice] = useState<{
     type: 'success' | 'info' | 'error';
     text: string;
@@ -256,13 +258,51 @@ export function SettingsPage() {
               >
                 <div>
                   <p className="font-semibold text-[#261B1E]">
-                    {formatCurrencyIDR(pay.amount, pay.currency)} · {pay.provider.toUpperCase()}
+                    {formatCurrencyIDR(pay.amount, pay.currency)} ·{' '}
+                    {pay.provider === 'qris_manual' ? 'QRIS Manual' : pay.provider.toUpperCase()}
                   </p>
                   <p className="mt-0.5 text-[#6E5D60]">
                     Order: {pay.provider_reference || '-'} · {formatDate(pay.created_at, lang)}
                   </p>
+                  {(pay.sender_name || pay.note) && (
+                    <p className="mt-0.5 text-[11px] text-[#6E5D60]">
+                      {pay.sender_name ? `${isEn ? 'Sender' : 'Pengirim'}: ${pay.sender_name}` : ''}
+                      {pay.sender_name && pay.note ? ' · ' : ''}
+                      {pay.note ? `${isEn ? 'Note' : 'Catatan'}: ${pay.note}` : ''}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
+                  {pay.proof_path && (
+                    <button
+                      type="button"
+                      disabled={loadingProofId === pay.id}
+                      onClick={async () => {
+                        setLoadingProofId(pay.id);
+                        try {
+                          const url = await api.getPaymentProofUrl(pay.proof_path!);
+                          if (url) setProofViewerUrl(url);
+                        } catch (err) {
+                          setPaymentNotice({
+                            type: 'error',
+                            text: (err as Error).message,
+                          });
+                        } finally {
+                          setLoadingProofId(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DFD4C7] bg-white px-3 py-1 text-[11px] font-semibold text-[#5C4B4E] transition hover:border-[#7A2840] hover:text-[#7A2840] disabled:opacity-50"
+                    >
+                      <Eye className="h-3 w-3" />
+                      {loadingProofId === pay.id
+                        ? isEn
+                          ? 'Loading...'
+                          : 'Memuat...'
+                        : isEn
+                          ? 'View Proof'
+                          : 'Lihat Bukti'}
+                    </button>
+                  )}
                   {pay.status === 'pending' &&
                     pay.provider === 'midtrans' &&
                     pay.provider_reference && (
@@ -289,7 +329,19 @@ export function SettingsPage() {
                           : 'bg-rose-100 text-rose-700'
                     }`}
                   >
-                    {pay.status}
+                    {pay.status === 'pending'
+                      ? isEn
+                        ? 'Pending Review'
+                        : 'Menunggu Verifikasi'
+                      : pay.status === 'paid'
+                        ? isEn
+                          ? 'Paid'
+                          : 'Lunas'
+                        : pay.status === 'failed'
+                          ? isEn
+                            ? 'Rejected'
+                            : 'Ditolak'
+                          : pay.status}
                   </span>
                 </div>
               </div>
@@ -394,6 +446,36 @@ export function SettingsPage() {
           {deleting ? t('editor.saving') : t('settings.deleteAccount')}
         </button>
       </div>
+
+      {proofViewerUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={() => setProofViewerUrl(null)}
+        >
+          <div
+            className="relative max-h-[90vh] max-w-xl overflow-hidden rounded-3xl bg-white p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between gap-4">
+              <p className="text-sm font-semibold text-[#2C1E21]">
+                {isEn ? 'Payment Proof' : 'Bukti Pembayaran'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setProofViewerUrl(null)}
+                className="rounded-full p-1 text-[#6E5D60] hover:bg-[#FAF6F0]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={proofViewerUrl}
+              alt="Bukti Pembayaran"
+              className="max-h-[75vh] w-auto rounded-2xl object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

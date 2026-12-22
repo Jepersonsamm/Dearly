@@ -3,17 +3,21 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import {
+  Camera,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
   Flower2,
   Heart,
   Leaf,
+  Loader2,
   Mail,
   MessageCircleHeart,
   Mic,
   Music,
   Pause,
   Play,
-  Printer,
   Send,
   Sparkles,
   Volume2,
@@ -21,7 +25,8 @@ import {
   X,
 } from 'lucide-react';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
-import { sanitizeLetterHtml } from '@/lib/sanitize';
+import { downloadLetterAsImage } from '@/lib/letterDownload';
+import { sanitizeLetterHtml, stripHtml } from '@/lib/sanitize';
 import { formatDuration } from '@/lib/utils';
 import { LetterDesignConfig, LetterMedia, MusicTrack, SealStyle } from '@/types';
 import {
@@ -32,6 +37,7 @@ import {
   PostageStamp,
 } from '@/components/shared/StationeryDecor';
 import { LetterStickersLayer } from '@/components/shared/LetterStickers';
+import { ScrapbookAlbumView } from '@/components/shared/ScrapbookAlbumView';
 
 interface InteractiveEnvelopeProps {
   title: string;
@@ -230,11 +236,13 @@ export function InteractiveEnvelope({
   const [stage, setStage] = useState<'sealed' | 'opening' | 'open'>(
     initialOpen ? 'open' : 'sealed'
   );
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 30 });
   const [skipAnimation, setSkipAnimation] = useState(Boolean(prefersReducedMotion));
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicVolume, setMusicVolume] = useState(designConfig.musicVolume ?? 0.45);
   const [mediaError, setMediaError] = useState(false);
-  const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; caption: string } | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [activeMomentVoiceId, setActiveMomentVoiceId] = useState<string | null>(null);
 
   const [selectedEmoji, setSelectedEmoji] = useState<string | null>(null);
   const [replyName, setReplyName] = useState(recipientName || '');
@@ -242,12 +250,24 @@ export function InteractiveEnvelope({
   const [sendingReply, setSendingReply] = useState(false);
   const [replySent, setReplySent] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadedDone, setDownloadedDone] = useState(false);
 
   const synthRef = useRef<AmbientSynthPlayer | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const momentAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const photos = useMemo(() => media.filter((m) => m.media_type === 'image'), [media]);
   const voiceNotes = useMemo(() => media.filter((m) => m.media_type === 'voice' || m.media_type === 'audio'), [media]);
+  const isScrapbook = designConfig.format === 'scrapbook';
+  const linkedVoiceIds = useMemo(
+    () => new Set(Object.values(designConfig.photoVoiceIds ?? {})),
+    [designConfig.photoVoiceIds]
+  );
+  const generalVoiceNotes = useMemo(
+    () => (isScrapbook ? voiceNotes.filter((v) => !linkedVoiceIds.has(v.id)) : voiceNotes),
+    [isScrapbook, voiceNotes, linkedVoiceIds]
+  );
   const cleanHtml = useMemo(() => sanitizeLetterHtml(content), [content]);
 
   const useTypewriter =
@@ -290,13 +310,49 @@ export function InteractiveEnvelope({
   }, [cleanHtml, useTypewriter, typingDone, typedChars]);
 
   useEffect(() => {
-    if (!lightboxPhoto) return;
+    if (lightboxIndex === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxPhoto(null);
+      if (e.key === 'Escape') setLightboxIndex(null);
+      if (e.key === 'ArrowLeft' && photos.length > 1) {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev - 1 + photos.length) % photos.length
+        );
+      }
+      if (e.key === 'ArrowRight' && photos.length > 1) {
+        setLightboxIndex((prev) =>
+          prev === null ? null : (prev + 1) % photos.length
+        );
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxPhoto]);
+  }, [lightboxIndex, photos.length]);
+
+  const toggleMomentVoice = (voice: LetterMedia) => {
+    if (!voice.signedUrl) return;
+    if (activeMomentVoiceId === voice.id && momentAudioRef.current) {
+      momentAudioRef.current.pause();
+      setActiveMomentVoiceId(null);
+      return;
+    }
+    if (momentAudioRef.current) {
+      momentAudioRef.current.pause();
+    }
+    const audio = new Audio(voice.signedUrl);
+    audio.onended = () => setActiveMomentVoiceId(null);
+    audio.onerror = () => {
+      setActiveMomentVoiceId(null);
+      setMediaError(true);
+    };
+    momentAudioRef.current = audio;
+    audio
+      .play()
+      .then(() => {
+        setActiveMomentVoiceId(voice.id);
+        onAudioPlayed?.();
+      })
+      .catch(() => setMediaError(true));
+  };
 
   const handleSelectReaction = async (emoji: string) => {
     if (!onSendFeedback || selectedEmoji === emoji) return;
@@ -338,6 +394,7 @@ export function InteractiveEnvelope({
     return () => {
       synthRef.current?.stop();
       audioRef.current?.pause();
+      momentAudioRef.current?.pause();
     };
   }, []);
 
@@ -394,7 +451,24 @@ export function InteractiveEnvelope({
     setStage('opening');
     window.setTimeout(() => {
       setStage('open');
-    }, 950);
+    }, 1050);
+  };
+
+  const handleEnvelopePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (stage !== 'sealed' || prefersReducedMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    setTilt({
+      rx: (0.5 - py) * 14,
+      ry: (px - 0.5) * 18,
+      gx: Math.round(px * 100),
+      gy: Math.round(py * 100),
+    });
+  };
+
+  const resetEnvelopeTilt = () => {
+    setTilt({ rx: 0, ry: 0, gx: 50, gy: 30 });
   };
 
   const isMidnight = designConfig.paperStyle === 'paper-midnight';
@@ -424,54 +498,121 @@ export function InteractiveEnvelope({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, y: -20 }}
             className="w-full max-w-md text-center"
+            style={{ perspective: '1200px' }}
           >
-            <div
-              className={`relative mx-auto overflow-hidden rounded-3xl border p-8 shadow-2xl ${
+            <motion.div
+              onPointerMove={handleEnvelopePointerMove}
+              onPointerLeave={resetEnvelopeTilt}
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : stage === 'opening'
+                    ? { rotateX: 5, rotateY: 0, scale: 1.02 }
+                    : { rotateX: tilt.rx, rotateY: tilt.ry, scale: 1 }
+              }
+              transition={{ type: 'spring', stiffness: 220, damping: 22 }}
+              style={{
+                backgroundColor: designConfig.envelopeColor,
+                transformStyle: 'preserve-3d',
+              }}
+              className={`relative mx-auto rounded-3xl border p-8 pt-20 shadow-2xl ${
                 isLuxury ? 'border-[#C59B48]/55 ring-1 ring-[#C59B48]/30' : 'border-black/10'
               }`}
-              style={{ backgroundColor: designConfig.envelopeColor }}
             >
               {isLuxury && <PaperGrainOverlay />}
 
-              {/* Animated Envelope Flap (Patterned Inner Liner for Plus, Clean for Free) */}
+              {/* Dynamic 3D specular light sheen */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-300"
+                style={{
+                  background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.22), transparent 58%)`,
+                }}
+              />
+
+              {/* Rising stationery card emerging out of 3D envelope pocket on open */}
+              <motion.div
+                aria-hidden="true"
+                initial={false}
+                animate={
+                  stage === 'opening'
+                    ? { y: -76, opacity: 1, scale: 0.96 }
+                    : { y: 12, opacity: 0, scale: 0.9 }
+                }
+                transition={{ duration: 0.65, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-none absolute inset-x-7 top-4 z-10 h-32 rounded-t-2xl border border-[#E5D7C6] bg-[#FFFDF8] p-4 shadow-md"
+              >
+                <div className="mx-auto h-1.5 w-16 rounded-full bg-[#C59B48]/45" />
+                <div className="mt-3 space-y-2 opacity-40">
+                  <div className="mx-auto h-1.5 w-3/4 rounded-full bg-[#2C1E21]" />
+                  <div className="mx-auto h-1.5 w-1/2 rounded-full bg-[#2C1E21]" />
+                </div>
+              </motion.div>
+
+              {/* Subtle envelope diagonal V-fold pocket seams */}
+              <svg
+                viewBox="0 0 400 260"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 h-full w-full rounded-[inherit] opacity-30"
+              >
+                <path
+                  d="M0,260 L155,142 M400,260 L245,142"
+                  stroke={isLuxury ? '#C59B48' : envelopeTextColor}
+                  strokeWidth="1.2"
+                  fill="none"
+                />
+              </svg>
+
+              {/* Top Hinged 3D Flap */}
               <motion.div
                 initial={false}
                 animate={
                   stage === 'opening'
-                    ? { rotateX: 165, y: -24, opacity: 0.7 }
-                    : { rotateX: 0, y: 0, opacity: 1 }
+                    ? { rotateX: 170, opacity: 0.85 }
+                    : { rotateX: 0, opacity: 1 }
                 }
-                transition={{ duration: 0.7 }}
-                className="pointer-events-none relative mx-auto mb-6 h-16 w-full rounded-b-full border-b border-black/10 bg-black/10"
-                style={
-                  isLuxury
-                    ? {
-                        backgroundImage:
-                          'radial-gradient(rgba(197,155,72,0.38) 1.2px, transparent 1.2px)',
-                        backgroundSize: '12px 12px',
-                      }
-                    : undefined
-                }
+                transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-none absolute left-0 right-0 top-0 z-20 h-28 overflow-hidden rounded-t-3xl border-b border-black/15 shadow-sm"
+                style={{
+                  transformOrigin: 'top center',
+                  transformStyle: 'preserve-3d',
+                  backgroundColor: designConfig.envelopeColor,
+                  clipPath: 'polygon(0 0, 100% 0, 50% 100%)',
+                  backgroundImage: isLuxury
+                    ? 'radial-gradient(rgba(197,155,72,0.38) 1.2px, transparent 1.2px)'
+                    : 'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(0,0,0,0.08) 100%)',
+                  backgroundSize: isLuxury ? '12px 12px' : undefined,
+                }}
               />
 
               {/* Horizontal Satin Ribbon Band (Plus only) */}
               {isLuxury && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-0 right-0 top-[116px] h-5 bg-gradient-to-r from-[#C59B48]/25 via-white/30 to-[#C59B48]/25 shadow-2xs backdrop-blur-[1px]"
+                  className="pointer-events-none absolute left-0 right-0 top-[116px] z-10 h-5 bg-gradient-to-r from-[#C59B48]/25 via-white/30 to-[#C59B48]/25 shadow-2xs backdrop-blur-[1px]"
                 />
               )}
 
-              {/* Wax Seal Trigger */}
-              <button
+              {/* Wax Seal Trigger lifted in 3D space (translateZ) */}
+              <motion.button
                 type="button"
                 onClick={() => handleOpenEnvelope(false)}
-                className={`group relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-white/40 ${
+                animate={
+                  stage === 'opening'
+                    ? { scale: 0.72, y: -22, opacity: 0 }
+                    : { scale: 1, y: 0, opacity: 1 }
+                }
+                transition={{ duration: 0.35 }}
+                className={`group relative z-30 mx-auto flex h-20 w-20 items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-white/40 ${
                   isLuxury
                     ? 'border-4 border-[#F2D08A]/70 ring-2 ring-[#C59B48]/60'
                     : 'border-4 border-white/25'
                 }`}
-                style={{ backgroundColor: designConfig.sealColor }}
+                style={{
+                  backgroundColor: designConfig.sealColor,
+                  transform: 'translateZ(28px)',
+                }}
                 aria-label={t('recipient.tapEnvelope')}
               >
                 <WaxSealIcon
@@ -479,9 +620,18 @@ export function InteractiveEnvelope({
                   text={designConfig.sealText}
                   size="lg"
                 />
-              </button>
+              </motion.button>
 
-              <div className="mt-6" style={{ color: envelopeTextColor }}>
+              <div
+                className="relative z-20 mt-6"
+                style={{ color: envelopeTextColor, transform: 'translateZ(16px)' }}
+              >
+                {isScrapbook && (
+                  <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-widest">
+                    <Camera className="h-3 w-3" />
+                    {isEn ? '3D Polaroid Scrapbook' : 'Album Polaroid 3D'}
+                  </span>
+                )}
                 {recipientName && (
                   <p className="font-['Caveat'] text-2xl opacity-90">
                     {t('recipient.dear')} {recipientName},
@@ -492,7 +642,7 @@ export function InteractiveEnvelope({
                   {t('recipient.tapEnvelope')}
                 </p>
               </div>
-            </div>
+            </motion.div>
 
             <button
               type="button"
@@ -607,6 +757,13 @@ export function InteractiveEnvelope({
                   )}
                 </div>
 
+                {isScrapbook && designConfig.scrapbookSubtitle && (
+                  <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46]/10 px-3 py-0.5 text-xs font-semibold text-[#7A2840]">
+                    <Camera className="h-3.5 w-3.5" />
+                    {designConfig.scrapbookSubtitle}
+                  </p>
+                )}
+
                 {designConfig.dateLine && (
                   <p className="mb-3 text-xs tracking-wide opacity-70">{designConfig.dateLine}</p>
                 )}
@@ -633,13 +790,15 @@ export function InteractiveEnvelope({
                   {title}
                 </h1>
 
-                {/* Sanitized Letter Body */}
-                <div
-                  className={`dearly-prose mt-6 ${FONT_CLASS_MAP[designConfig.fontFamily]} ${
-                    FONT_SIZE_MAP[designConfig.fontSize]
-                  }`}
-                  dangerouslySetInnerHTML={{ __html: displayedHtml }}
-                />
+                {/* Sanitized Letter Body / Optional Scrapbook Intro */}
+                {(!isScrapbook || stripHtml(cleanHtml).length > 0) && (
+                  <div
+                    className={`dearly-prose mt-6 ${FONT_CLASS_MAP[designConfig.fontFamily]} ${
+                      FONT_SIZE_MAP[designConfig.fontSize]
+                    }`}
+                    dangerouslySetInnerHTML={{ __html: displayedHtml }}
+                  />
+                )}
 
                 {useTypewriter && !typingDone && (
                   <div className="mt-3 flex items-center justify-between print:hidden">
@@ -657,64 +816,70 @@ export function InteractiveEnvelope({
                   </div>
                 )}
 
-                {/* Photos: Polaroid Washi-Tape for Plus, Clean Cards for Free (click to zoom) */}
-                {photos.length > 0 && (
-                  <div className="mt-8 grid gap-6 sm:grid-cols-2">
-                    {photos.map((photo, idx) => {
-                      const customCaption = designConfig.photoCaptions?.[photo.id]?.trim() || '';
-                      return photo.signedUrl ? (
-                        isLuxury ? (
-                          <PolaroidPhoto
-                            key={photo.id}
-                            src={photo.signedUrl}
-                            alt={photo.original_filename || 'Kenangan'}
-                            caption={customCaption}
-                            index={idx}
-                            onError={() => setMediaError(true)}
-                            onClick={() =>
-                              setLightboxPhoto({
-                                src: photo.signedUrl!,
-                                caption: customCaption,
-                              })
-                            }
-                          />
-                        ) : (
-                          <figure
-                            key={photo.id}
-                            onClick={() =>
-                              setLightboxPhoto({
-                                src: photo.signedUrl!,
-                                caption: customCaption,
-                              })
-                            }
-                            className="cursor-zoom-in overflow-hidden rounded-xl border border-black/10 bg-white/75 p-2 shadow-xs transition hover:shadow-md"
-                          >
-                            <img
+                {/* Photos: Full Polaroid Scrapbook View OR Standard Letter Photos */}
+                {isScrapbook ? (
+                  <ScrapbookAlbumView
+                    photos={photos}
+                    voices={voiceNotes}
+                    designConfig={designConfig}
+                    title={title}
+                    recipientName={recipientName}
+                    isLuxury={isLuxury}
+                    isEn={isEn}
+                    activeVoiceId={activeMomentVoiceId}
+                    onToggleVoice={toggleMomentVoice}
+                    onOpenLightbox={(idx) => setLightboxIndex(idx)}
+                    onImageError={() => setMediaError(true)}
+                  />
+                ) : (
+                  photos.length > 0 && (
+                    <div className="mt-8 grid gap-6 sm:grid-cols-2">
+                      {photos.map((photo, idx) => {
+                        const customCaption = designConfig.photoCaptions?.[photo.id]?.trim() || '';
+                        return photo.signedUrl ? (
+                          isLuxury ? (
+                            <PolaroidPhoto
+                              key={photo.id}
                               src={photo.signedUrl}
-                              alt={customCaption || photo.original_filename || 'Letter photo'}
-                              className="h-48 w-full rounded-lg object-cover"
+                              alt={photo.original_filename || 'Kenangan'}
+                              caption={customCaption}
+                              index={idx}
                               onError={() => setMediaError(true)}
+                              onClick={() => setLightboxIndex(idx)}
                             />
-                            {customCaption && (
-                              <figcaption className="mt-2 text-center font-['Caveat'] text-base text-[#5A4A4E]">
-                                {customCaption}
-                              </figcaption>
-                            )}
-                          </figure>
-                        )
-                      ) : null;
-                    })}
-                  </div>
+                          ) : (
+                            <figure
+                              key={photo.id}
+                              onClick={() => setLightboxIndex(idx)}
+                              className="cursor-zoom-in overflow-hidden rounded-xl border border-black/10 bg-white/75 p-2 shadow-xs transition hover:shadow-md"
+                            >
+                              <img
+                                src={photo.signedUrl}
+                                alt={customCaption || photo.original_filename || 'Letter photo'}
+                                className="h-48 w-full rounded-lg object-cover"
+                                onError={() => setMediaError(true)}
+                              />
+                              {customCaption && (
+                                <figcaption className="mt-2 text-center font-['Caveat'] text-base text-[#5A4A4E]">
+                                  {customCaption}
+                                </figcaption>
+                              )}
+                            </figure>
+                          )
+                        ) : null;
+                      })}
+                    </div>
+                  )
                 )}
 
-                {/* Voice Notes */}
-                {voiceNotes.length > 0 && (
+                {/* Voice Notes (general voice notes not attached to a specific photo moment) */}
+                {generalVoiceNotes.length > 0 && (
                   <div className="mt-8 space-y-3 rounded-2xl border border-black/10 bg-black/5 p-4 print:hidden">
                     <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-80">
                       <Mic className="h-3.5 w-3.5" />
                       {t('recipient.voiceTitle')}
                     </p>
-                    {voiceNotes.map((v) =>
+                    {generalVoiceNotes.map((v) =>
                       v.signedUrl ? (
                         <div key={v.id} className="space-y-1">
                           <audio
@@ -781,21 +946,50 @@ export function InteractiveEnvelope({
             <div className="mt-5 flex justify-center print:hidden">
               <button
                 type="button"
-                onClick={() => {
-                  if (!typingDone) {
-                    setTypedChars(totalBodyChars);
-                    setTypingDone(true);
-                    window.setTimeout(() => window.print(), 60);
-                  } else {
-                    window.print();
+                disabled={downloading}
+                onClick={async () => {
+                  setDownloading(true);
+                  setDownloadedDone(false);
+                  try {
+                    await downloadLetterAsImage({
+                      title,
+                      recipientName,
+                      content,
+                      designConfig,
+                      photos,
+                    });
+                    setDownloadedDone(true);
+                    window.setTimeout(() => setDownloadedDone(false), 2500);
+                  } catch {
+                    setMediaError(true);
+                  } finally {
+                    setDownloading(false);
                   }
                 }}
-                className="inline-flex items-center gap-2 rounded-full border border-[#DFD3C3] bg-white/90 px-5 py-2 text-xs font-semibold text-[#5C4B4E] shadow-xs transition hover:border-[#8B2E46] hover:text-[#8B2E46]"
+                className="inline-flex items-center gap-2 rounded-full border border-[#DFD3C3] bg-white/90 px-5 py-2 text-xs font-semibold text-[#5C4B4E] shadow-xs transition hover:border-[#8B2E46] hover:text-[#8B2E46] disabled:opacity-60"
               >
-                <Printer className="h-3.5 w-3.5" />
-                {t('recipient.printOrSavePdf', {
-                  defaultValue: 'Simpan PDF / Cetak Surat',
-                })}
+                {downloading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : downloadedDone ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+                {downloading
+                  ? isEn
+                    ? 'Downloading...'
+                    : 'Mengunduh...'
+                  : downloadedDone
+                    ? isEn
+                      ? 'Saved!'
+                      : 'Berhasil Diunduh!'
+                    : isScrapbook
+                      ? isEn
+                        ? 'Download Scrapbook'
+                        : 'Unduh Scrapbook'
+                      : t('recipient.printOrSavePdf', {
+                          defaultValue: 'Unduh Surat',
+                        })}
               </button>
             </div>
 
@@ -914,44 +1108,123 @@ export function InteractiveEnvelope({
         )}
       </AnimatePresence>
 
-      {/* Full-Screen Photo Lightbox */}
+      {/* Full-Screen Photo Lightbox with Album Navigation & Moment Voice */}
       <AnimatePresence>
-        {lightboxPhoto && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setLightboxPhoto(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs print:hidden"
-          >
+        {lightboxIndex !== null && photos[lightboxIndex]?.signedUrl && (() => {
+          const activePhoto = photos[lightboxIndex];
+          const caption = designConfig.photoCaptions?.[activePhoto.id]?.trim() || '';
+          const momentDate = designConfig.photoDates?.[activePhoto.id]?.trim() || '';
+          const story = designConfig.photoStories?.[activePhoto.id]?.trim() || '';
+          const linkedVoiceId = designConfig.photoVoiceIds?.[activePhoto.id];
+          const momentVoice = linkedVoiceId
+            ? voiceNotes.find((v) => v.id === linkedVoiceId)
+            : undefined;
+          const isPlayingThis = Boolean(momentVoice && activeMomentVoiceId === momentVoice.id);
+
+          return (
             <motion.div
-              initial={{ scale: 0.94, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative max-h-[90vh] max-w-2xl overflow-hidden rounded-2xl bg-white p-3 shadow-2xl sm:p-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setLightboxIndex(null)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs print:hidden"
             >
-              <button
-                type="button"
-                onClick={() => setLightboxPhoto(null)}
-                aria-label="Close photo"
-                className="absolute right-5 top-5 z-10 rounded-full bg-black/60 p-1.5 text-white transition hover:bg-black/80"
+              <motion.div
+                initial={{ scale: 0.94, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.94, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#FFFDF9] p-3 shadow-2xl sm:p-5"
               >
-                <X className="h-4 w-4" />
-              </button>
-              <img
-                src={lightboxPhoto.src}
-                alt={lightboxPhoto.caption || 'Kenangan'}
-                className="max-h-[75vh] w-full rounded-xl object-contain"
-              />
-              {lightboxPhoto.caption && (
-                <p className="mt-3 text-center font-['Caveat'] text-xl text-[#2C1E21]">
-                  {lightboxPhoto.caption}
-                </p>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(null)}
+                  aria-label="Close photo"
+                  className="absolute right-4 top-4 z-10 rounded-full bg-black/60 p-1.5 text-white transition hover:bg-black/80"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+
+                <div className="relative">
+                  <img
+                    src={activePhoto.signedUrl!}
+                    alt={caption || 'Kenangan'}
+                    className="mx-auto max-h-[66vh] w-full rounded-xl object-contain"
+                  />
+
+                  {photos.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxIndex((lightboxIndex - 1 + photos.length) % photos.length)
+                        }
+                        aria-label="Previous photo"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-2 text-white transition hover:bg-black/80"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIndex((lightboxIndex + 1) % photos.length)}
+                        aria-label="Next photo"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-2 text-white transition hover:bg-black/80"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {(caption || momentDate || story || momentVoice) && (
+                  <div className="mt-3 space-y-1.5 text-center">
+                    {momentDate && (
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8C7A7D]">
+                        {momentDate}
+                      </p>
+                    )}
+                    {caption && (
+                      <p className="font-['Caveat'] text-2xl text-[#2C1E21]">{caption}</p>
+                    )}
+                    {story && (
+                      <p className="mx-auto max-w-lg text-xs leading-relaxed text-[#5A4A4E]">
+                        {story}
+                      </p>
+                    )}
+                    {momentVoice?.signedUrl && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleMomentVoice(momentVoice)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#6D2135]"
+                        >
+                          {isPlayingThis ? (
+                            <Pause className="h-3.5 w-3.5 fill-current" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                          )}
+                          {isPlayingThis
+                            ? isEn
+                              ? 'Pause Moment Voice'
+                              : 'Jeda Suara Momen'
+                            : isEn
+                              ? 'Play Moment Voice'
+                              : 'Putar Suara Momen'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {photos.length > 1 && (
+                  <p className="mt-2 text-center text-[11px] text-[#8C7A7D]">
+                    {lightboxIndex + 1} / {photos.length}
+                  </p>
+                )}
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

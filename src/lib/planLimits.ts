@@ -21,10 +21,17 @@ export function isPlusSubscription(subscription: Subscription | null | undefined
 }
 
 export function getEffectiveLimits(
-  subscription: Subscription | null | undefined
+  subscription: Subscription | null | undefined,
+  bonusLetterSlots = 0
 ): SubscriptionPlan['feature_limits'] {
-  if (isSubscriptionActive(subscription) && subscription?.plan?.feature_limits) {
-    return { ...FREE_FEATURE_LIMITS, ...subscription.plan.feature_limits };
+  const base =
+    isSubscriptionActive(subscription) && subscription?.plan?.feature_limits
+      ? { ...FREE_FEATURE_LIMITS, ...subscription.plan.feature_limits }
+      : { ...FREE_FEATURE_LIMITS };
+
+  const safeBonus = Math.max(0, Number(bonusLetterSlots) || 0);
+  if (base.max_letters >= 0 && safeBonus > 0) {
+    base.max_letters += safeBonus;
   }
-  return FREE_FEATURE_LIMITS;
+  return base;
 }

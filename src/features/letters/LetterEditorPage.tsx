@@ -4,6 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
+  BookOpen,
+  Calendar,
+  Camera,
   Check,
   Copy,
   Crown,
@@ -12,6 +15,8 @@ import {
   Heart,
   HelpCircle,
   ImagePlus,
+  LayoutGrid,
+  ListOrdered,
   Lock,
   Mail,
   Mic,
@@ -39,6 +44,7 @@ import { decodeUrlParam, encodeUrlParam } from '@/lib/urlParam';
 import { DEFAULT_DESIGN_CONFIG } from '@/lib/demoStore';
 import { AmbientSynthPlayer } from '@/lib/audioSynth';
 import { useAuthStore } from '@/hooks/useAuthStore';
+import { useToastStore } from '@/hooks/useToastStore';
 import {
   AnimationEffect,
   Letter,
@@ -53,6 +59,7 @@ import { RichTextEditor } from './RichTextEditor';
 import { VoiceRecorder } from '../media/VoiceRecorder';
 import { InteractiveEnvelope } from '../envelope/InteractiveEnvelope';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { ScrapbookAlbumView } from '@/components/shared/ScrapbookAlbumView';
 import { QrCodeModal } from '@/components/shared/QrCodeModal';
 import { SignaturePad } from '@/components/shared/SignaturePad';
 import {
@@ -167,6 +174,7 @@ export function LetterEditorPage() {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const { profile, subscription } = useAuthStore();
+  const showToast = useToastStore((s) => s.showToast);
   const queryClient = useQueryClient();
 
   const [letterId, setLetterId] = useState<string | undefined>(id);
@@ -178,10 +186,12 @@ export function LetterEditorPage() {
   const [musicTrackId, setMusicTrackId] = useState<string | null>(null);
   const [designConfig, setDesignConfig] = useState<LetterDesignConfig>({
     ...DEFAULT_DESIGN_CONFIG,
-    dateLine: 'Jakarta, 7 Desember 2026',
+    format: searchParams.get('format') === 'scrapbook' ? 'scrapbook' : 'letter',
+    scrapbookLayout: 'board',
+    dateLine: 'Jakarta, 9 Desember 2026',
     salutation: 'Untukmu, di setiap senja yang kita lalui,',
     closingLine: 'Dengan seluruh rindu dan kasih,',
-    signature: 'Ardian',
+    signature: 'Samuel',
     postscript: '',
     showStamp: false,
     showCorners: false,
@@ -208,9 +218,10 @@ export function LetterEditorPage() {
   const [copied, setCopied] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [deletingLetter, setDeletingLetter] = useState(false);
   const [playingTrackId, setPlayingTrackId] = useState<string | null>(null);
 
-  const limits = getEffectiveLimits(subscription);
+  const limits = getEffectiveLimits(subscription, profile?.bonus_letter_slots);
   const isPlus = isPlusSubscription(subscription);
   const [legacyPlusLocked, setLegacyPlusLocked] = useState(false);
   const legacyPlusConfigRef = useRef<Partial<LetterDesignConfig> | null>(null);
@@ -218,6 +229,7 @@ export function LetterEditorPage() {
   const audioPreviewRef = useRef<HTMLAudioElement | null>(null);
   const isLoadedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
+  const createdImplicitlyRef = useRef(false);
 
   const { data: templates = [] } = useQuery({
     queryKey: ['templates'],
@@ -314,6 +326,7 @@ export function LetterEditorPage() {
         }
       );
     } else {
+      const requestedFormat = searchParams.get('format') === 'scrapbook' ? 'scrapbook' : 'letter';
       const tplParam = decodeUrlParam(searchParams.get('templateId'));
       const matchedTpl = tplParam
         ? templates.find((x) => x.id === tplParam)
@@ -327,8 +340,17 @@ export function LetterEditorPage() {
           setDesignConfig((prev) => ({
             ...prev,
             ...matchedTpl.design_config,
+            format: requestedFormat,
+            scrapbookLayout: prev.scrapbookLayout ?? 'board',
+            scrapbookSubtitle:
+              requestedFormat === 'scrapbook'
+                ? prev.scrapbookSubtitle || 'Recap Momen & Kenangan Bersama'
+                : prev.scrapbookSubtitle,
             dateLine: prev.dateLine || 'Jakarta, 9 Desember 2026',
-            salutation: occasionSample.salutation,
+            salutation:
+              requestedFormat === 'scrapbook'
+                ? 'Kumpulan momen pilihan kita,'
+                : occasionSample.salutation,
             closingLine: matchedTpl.design_config.signature || occasionSample.closingLine,
             signature: profile.display_name || occasionSample.signature,
             isPlusEdition: isPlus,
@@ -337,12 +359,19 @@ export function LetterEditorPage() {
             animationEffect: isPlus ? matchedTpl.design_config.animationEffect : 'none',
           }));
         }
+      } else if (requestedFormat === 'scrapbook') {
+        setDesignConfig((prev) => ({
+          ...prev,
+          format: 'scrapbook',
+          scrapbookLayout: prev.scrapbookLayout ?? 'board',
+          scrapbookSubtitle: prev.scrapbookSubtitle || 'Recap Momen & Kenangan Bersama',
+        }));
       }
       isLoadedRef.current = true;
     }
   }, [id, profile, templates.length, limits.premium_templates, isPlus]);
 
-  const ensureLetterCreated = async (): Promise<string> => {
+  const ensureLetterCreated = async (implicit = false): Promise<string> => {
     if (!profile) throw new Error('Not authenticated');
     if (letterId) return letterId;
 
@@ -354,6 +383,7 @@ export function LetterEditorPage() {
       music_track_id: musicTrackId,
       design_config: getPersistableDesignConfig(),
     });
+    createdImplicitlyRef.current = implicit;
     setLetterId(created.id);
     setLetterRecord(created);
     navigate(`/letters/${encodeUrlParam(created.id)}/edit`, { replace: true });
@@ -380,6 +410,7 @@ export function LetterEditorPage() {
   const handleSave = async (silent = false) => {
     if (!profile) return;
     if (!silent) {
+      createdImplicitlyRef.current = false;
       setSaving(true);
       setEditorError(null);
     }
@@ -439,7 +470,7 @@ export function LetterEditorPage() {
       closingLine: tpl.design_config.signature || prev.closingLine || 'Dengan seluruh rindu dan kasih,',
       signature:
         !prev.signature || prev.signature.endsWith(',')
-          ? profile?.display_name || 'Ardian'
+          ? profile?.display_name || 'Samuel'
           : prev.signature,
       isPlusEdition: isPlus ? true : (legacyPlusConfigRef.current?.isPlusEdition ?? false),
       showStamp: isPlus ? true : (legacyPlusConfigRef.current?.showStamp ?? false),
@@ -531,6 +562,25 @@ export function LetterEditorPage() {
   const handleFillSample = () => {
     const activeTpl = templates.find((x) => x.id === templateId);
     const sample = getOccasionSample(activeTpl?.category, i18n.language === 'en');
+    if (designConfig.format === 'scrapbook') {
+      setTitle('Recap Momen Terbaik Kita');
+      setRecipientName('Madeline');
+      setContent(
+        '<p>Kumpulan potret kecil, tawa spontan, dan cerita singkat dari hari-hari terbaik yang pernah kita lewati bersama.</p>'
+      );
+      setDesignConfig((prev) => ({
+        ...prev,
+        dateLine: prev.dateLine || 'Jakarta, 9 Desember 2026',
+        scrapbookSubtitle: 'Year in Review · Samuel & Madeline',
+        salutation: 'Untuk Madeline, simpanan momen favoritku,',
+        closingLine: 'Terima kasih untuk setiap detiknya,',
+        signature: 'Samuel',
+        postscript: isPlus
+          ? 'P.S. Klik setiap foto Polaroid untuk membaca cerita & mendengar suaranya.'
+          : (legacyPlusConfigRef.current?.postscript ?? ''),
+      }));
+      return;
+    }
     setTitle(sample.title);
     setRecipientName(sample.recipientName);
     setContent(sample.paragraphs.map((p) => `<p>${p}</p>`).join(''));
@@ -547,28 +597,39 @@ export function LetterEditorPage() {
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !profile) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !profile) return;
     setMediaError(null);
 
-    const existingPhotos = media.filter((m) => m.media_type === 'image');
-    if (existingPhotos.length >= maxPhotos) {
-      setMediaError(`Batas foto paket Anda saat ini maksimal ${maxPhotos} foto per surat.`);
+    const existingPhotosCount = media.filter((m) => m.media_type === 'image').length;
+    const remaining = maxPhotos - existingPhotosCount;
+    if (remaining <= 0) {
+      setMediaError(`Batas foto paket Anda saat ini maksimal ${maxPhotos} foto per karya.`);
+      e.target.value = '';
       return;
     }
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-      setMediaError('Format gambar harus JPG, PNG, WebP, atau GIF.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setMediaError('Ukuran foto maksimal 10 MB.');
-      return;
+
+    const toUpload = files.slice(0, remaining);
+    if (files.length > remaining) {
+      setMediaError(
+        `Hanya ${remaining} foto pertama yang diunggah karena batas paket (${maxPhotos} foto).`
+      );
     }
 
     try {
-      const activeId = await ensureLetterCreated();
-      const uploaded = await api.uploadLetterMedia(profile.id, activeId, 'image', file, file.name);
-      setMedia((prev) => [...prev, uploaded]);
+      const activeId = await ensureLetterCreated(true);
+      for (const file of toUpload) {
+        if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+          setMediaError('Format gambar harus JPG, PNG, WebP, atau GIF.');
+          continue;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          setMediaError('Ukuran tiap foto maksimal 10 MB.');
+          continue;
+        }
+        const uploaded = await api.uploadLetterMedia(profile.id, activeId, 'image', file, file.name);
+        setMedia((prev) => [...prev, uploaded]);
+      }
     } catch (err) {
       setMediaError((err as Error).message);
     } finally {
@@ -580,7 +641,7 @@ export function LetterEditorPage() {
     if (!profile) return;
     setMediaError(null);
     try {
-      const activeId = await ensureLetterCreated();
+      const activeId = await ensureLetterCreated(true);
       const uploaded = await api.uploadLetterMedia(
         profile.id,
         activeId,
@@ -595,9 +656,89 @@ export function LetterEditorPage() {
     }
   };
 
+  const handleMomentVoiceUpload = async (
+    photoId: string,
+    blob: Blob,
+    filename: string,
+    duration: number
+  ) => {
+    if (!profile) return;
+    setMediaError(null);
+    try {
+      const activeId = await ensureLetterCreated(true);
+      const prevVoiceId = designConfig.photoVoiceIds?.[photoId];
+      if (prevVoiceId) {
+        const oldVoice = media.find((m) => m.id === prevVoiceId);
+        if (oldVoice) {
+          await api.removeLetterMedia(oldVoice).catch(() => {});
+        }
+      }
+      const uploaded = await api.uploadLetterMedia(
+        profile.id,
+        activeId,
+        'voice',
+        blob,
+        filename,
+        duration
+      );
+      setMedia((prev) => [
+        ...prev.filter((m) => m.id !== prevVoiceId),
+        uploaded,
+      ]);
+      setDesignConfig((prev) => ({
+        ...prev,
+        photoVoiceIds: {
+          ...(prev.photoVoiceIds ?? {}),
+          [photoId]: uploaded.id,
+        },
+      }));
+    } catch (err) {
+      setMediaError((err as Error).message);
+    }
+  };
+
+  const handleRemoveMomentVoice = async (photoId: string, voice: LetterMedia) => {
+    await api.removeLetterMedia(voice);
+    setMedia((prev) => prev.filter((m) => m.id !== voice.id));
+    setDesignConfig((prev) => {
+      const nextVoices = { ...(prev.photoVoiceIds ?? {}) };
+      delete nextVoices[photoId];
+      return { ...prev, photoVoiceIds: nextVoices };
+    });
+  };
+
   const handleDeleteMedia = async (item: LetterMedia) => {
     await api.removeLetterMedia(item);
-    setMedia((prev) => prev.filter((m) => m.id !== item.id));
+    const linkedVoiceId =
+      item.media_type === 'image' ? designConfig.photoVoiceIds?.[item.id] : undefined;
+    const linkedVoice = linkedVoiceId ? media.find((m) => m.id === linkedVoiceId) : undefined;
+    if (linkedVoice) {
+      await api.removeLetterMedia(linkedVoice).catch(() => {});
+    }
+    setMedia((prev) =>
+      prev.filter((m) => m.id !== item.id && m.id !== linkedVoiceId)
+    );
+    if (item.media_type === 'image') {
+      setDesignConfig((prev) => {
+        const photoCaptions = { ...(prev.photoCaptions ?? {}) };
+        const photoDates = { ...(prev.photoDates ?? {}) };
+        const photoStories = { ...(prev.photoStories ?? {}) };
+        const photoVoiceIds = { ...(prev.photoVoiceIds ?? {}) };
+        delete photoCaptions[item.id];
+        delete photoDates[item.id];
+        delete photoStories[item.id];
+        delete photoVoiceIds[item.id];
+        return { ...prev, photoCaptions, photoDates, photoStories, photoVoiceIds };
+      });
+    } else {
+      setDesignConfig((prev) => {
+        const photoVoiceIds = { ...(prev.photoVoiceIds ?? {}) };
+        for (const [pId, vId] of Object.entries(photoVoiceIds)) {
+          if (vId === item.id) delete photoVoiceIds[pId];
+        }
+        return { ...prev, photoVoiceIds };
+      });
+    }
   };
 
   const handlePublish = async () => {
@@ -614,6 +755,7 @@ export function LetterEditorPage() {
     }
     setPublishing(true);
     try {
+      createdImplicitlyRef.current = false;
       const activeId = await ensureLetterCreated();
       await api.updateLetter(profile.id, activeId, {
         title: title || 'Surat Tanpa Judul',
@@ -685,19 +827,79 @@ export function LetterEditorPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleCancel = () => {
+  const stopCleanupTimers = () => {
+    if (autosaveTimerRef.current) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    synthRef.current?.stop();
+    audioPreviewRef.current?.pause();
+    setPlayingTrackId(null);
+  };
+
+  const handleDeleteCurrentLetter = async () => {
+    if (!profile || !letterId) return;
+    const msg =
+      lang === 'en'
+        ? 'Delete this item permanently? Uploaded photos and audio will also be removed.'
+        : 'Hapus surat ini secara permanen? Foto dan pesan suara di dalamnya juga akan dihapus.';
+    if (!window.confirm(msg)) return;
+
+    stopCleanupTimers();
+    setDeletingLetter(true);
+    try {
+      await api.deleteLetter(profile.id, letterId);
+      await queryClient.invalidateQueries({ queryKey: ['letters', profile.id] });
+      await queryClient.invalidateQueries({ queryKey: ['favorites', profile.id] });
+      showToast(
+        lang === 'en' ? 'Letter deleted permanently.' : 'Surat berhasil dihapus.',
+        'info'
+      );
+      navigate('/letters', { replace: true });
+    } catch (err) {
+      setEditorError((err as Error).message);
+      setDeletingLetter(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (
+      letterId &&
+      createdImplicitlyRef.current &&
+      letterRecord?.status === 'draft' &&
+      profile
+    ) {
+      const discardMsg =
+        lang === 'en'
+          ? 'Cancel and delete this unfinished item so it will not be saved as a draft?'
+          : 'Batalkan penulisan dan hapus surat ini agar tidak tersimpan sebagai draft?';
+      if (!window.confirm(discardMsg)) return;
+      stopCleanupTimers();
+      setDeletingLetter(true);
+      try {
+        await api.deleteLetter(profile.id, letterId);
+        await queryClient.invalidateQueries({ queryKey: ['letters', profile.id] });
+        showToast(
+          lang === 'en'
+            ? 'Unfinished draft discarded.'
+            : 'Surat yang tidak jadi dibuat telah dihapus.',
+          'info'
+        );
+        navigate('/letters', { replace: true });
+      } catch (err) {
+        setEditorError((err as Error).message);
+        setDeletingLetter(false);
+      }
+      return;
+    }
+
     const hasUnsavedInput =
       !letterId &&
       (title.trim().length > 0 || recipientName.trim().length > 0 || stripHtml(content).length > 0);
     if (hasUnsavedInput && !window.confirm(t('editor.confirmCancel'))) {
       return;
     }
-    if (autosaveTimerRef.current) {
-      window.clearTimeout(autosaveTimerRef.current);
-      autosaveTimerRef.current = null;
-    }
-    synthRef.current?.stop();
-    setPlayingTrackId(null);
+    stopCleanupTimers();
     navigate('/letters');
   };
 
@@ -705,6 +907,9 @@ export function LetterEditorPage() {
   const selectedTrack = musicTracks.find((m) => m.id === musicTrackId) ?? null;
   const photos = media.filter((m) => m.media_type === 'image');
   const voices = media.filter((m) => m.media_type === 'voice' || m.media_type === 'audio');
+  const isScrapbook = designConfig.format === 'scrapbook';
+  const linkedVoiceIdSet = new Set(Object.values(designConfig.photoVoiceIds ?? {}));
+  const generalVoices = voices.filter((v) => !linkedVoiceIdSet.has(v.id));
   const lang = i18n.language === 'en' ? 'en' : 'id';
   const cleanPreviewHtml = useMemo(() => sanitizeLetterHtml(content), [content]);
 
@@ -716,6 +921,178 @@ export function LetterEditorPage() {
   const isVintagePaper =
     designConfig.paperStyle === 'paper-vintage' || designConfig.paperStyle === 'paper-midnight';
   const previewPaperBg = isVintagePaper ? '#F6ECD9' : '#FFFDF9';
+
+  const renderPhotoMomentsEditor = () => (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="font-semibold text-[#261B1E]">
+            {isScrapbook
+              ? `Momen Foto Polaroid (${photos.length}/${maxPhotos})`
+              : `${t('editor.photos')} (${photos.length}/${maxPhotos})`}
+          </span>
+          {isScrapbook && !isPlus && (
+            <p className="text-[11px] text-[#6E5D60]">
+              Paket Free maks {maxPhotos} foto ·{' '}
+              <Link to="/pricing" className="font-semibold text-[#8B2E46] underline">
+                Upgrade Dearly Plus untuk 6–12 foto Polaroid
+              </Link>
+            </p>
+          )}
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F5DFE5]/60 px-3 py-1.5 font-semibold text-[#7A2840] hover:bg-[#F5DFE5]">
+          <ImagePlus className="h-3.5 w-3.5" />
+          {isScrapbook ? 'Tambah Foto (Bisa Banyak)' : t('editor.uploadPhoto')}
+          <input
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={handlePhotoUpload}
+            className="hidden"
+          />
+        </label>
+      </div>
+
+      {photos.length === 0 && isScrapbook && (
+        <div className="rounded-xl border border-dashed border-[#D8C9B8] bg-[#FAF6F0]/60 p-4 text-center text-[11px] text-[#6E5D60]">
+          Unggah foto kenangan (disarankan 6–12 foto untuk Dearly Plus), lalu isi caption tulisan tangan, tanggal, cerita singkat, &amp; voice note tiap momen.
+        </div>
+      )}
+
+      {photos.length > 0 && (
+        <div
+          className={
+            isScrapbook ? 'space-y-3' : 'grid grid-cols-1 gap-2.5 sm:grid-cols-2'
+          }
+        >
+          {photos.map((p, idx) => {
+            const linkedVoiceId = designConfig.photoVoiceIds?.[p.id];
+            const momentVoice = linkedVoiceId
+              ? voices.find((v) => v.id === linkedVoiceId)
+              : undefined;
+
+            return (
+              <div
+                key={p.id}
+                className="overflow-hidden rounded-xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-2.5"
+              >
+                <div className="flex gap-3">
+                  <div className="group relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-[#EAE0D2]">
+                    {p.signedUrl && (
+                      <img
+                        src={p.signedUrl}
+                        alt={p.original_filename}
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                    <span className="absolute left-1 top-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                      #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMedia(p)}
+                      className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-rose-600"
+                      title="Hapus foto"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={designConfig.photoCaptions?.[p.id] ?? ''}
+                      onChange={(e) =>
+                        setDesignConfig((prev) => ({
+                          ...prev,
+                          photoCaptions: {
+                            ...(prev.photoCaptions ?? {}),
+                            [p.id]: e.target.value,
+                          },
+                        }))
+                      }
+                      placeholder="Caption tulisan tangan (mis. Pagi di Canggu)..."
+                      className="w-full rounded-lg border border-[#DFD4C7] bg-white px-2.5 py-1.5 text-[11px] text-[#261B1E] focus:border-[#7A2840] focus:outline-none"
+                    />
+
+                    {isScrapbook && (
+                      <>
+                        <div className="relative">
+                          <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8C7A7D]" />
+                          <input
+                            type="text"
+                            maxLength={50}
+                            value={designConfig.photoDates?.[p.id] ?? ''}
+                            onChange={(e) =>
+                              setDesignConfig((prev) => ({
+                                ...prev,
+                                photoDates: {
+                                  ...(prev.photoDates ?? {}),
+                                  [p.id]: e.target.value,
+                                },
+                              }))
+                            }
+                            placeholder="Tanggal / lokasi (mis. 14 Mei 2026 · Bali)"
+                            className="w-full rounded-lg border border-[#DFD4C7] bg-white py-1.5 pl-7 pr-2.5 text-[11px] text-[#261B1E] focus:border-[#7A2840] focus:outline-none"
+                          />
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={220}
+                          value={designConfig.photoStories?.[p.id] ?? ''}
+                          onChange={(e) =>
+                            setDesignConfig((prev) => ({
+                              ...prev,
+                              photoStories: {
+                                ...(prev.photoStories ?? {}),
+                                [p.id]: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder="Cerita singkat 1–2 kalimat untuk momen ini (opsional)..."
+                          className="w-full resize-none rounded-lg border border-[#DFD4C7] bg-white px-2.5 py-1.5 text-[11px] text-[#261B1E] focus:border-[#7A2840] focus:outline-none"
+                        />
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {isScrapbook && (
+                  <div className="mt-2.5 border-t border-[#EAE0D2] pt-2">
+                    {momentVoice ? (
+                      <div className="flex items-center gap-2 rounded-lg bg-white p-1.5">
+                        {momentVoice.signedUrl && (
+                          <audio controls src={momentVoice.signedUrl} className="h-7 flex-1" />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMomentVoice(p.id, momentVoice)}
+                          className="rounded-full p-1 text-rose-600 hover:bg-rose-50"
+                          title="Hapus suara momen"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <VoiceRecorder
+                        compact
+                        maxSeconds={maxVoiceSeconds}
+                        recordLabel="Rekam Voice Note Momen Ini"
+                        onRecorded={(blob, fname, dur) =>
+                          handleMomentVoiceUpload(p.id, blob, fname, dur)
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="min-h-[calc(100vh-65px)] bg-[#FAF7F2]">
@@ -733,8 +1110,51 @@ export function LetterEditorPage() {
             </button>
 
             <h1 className="font-['Fraunces'] text-lg font-semibold text-[#261B1E] sm:text-xl">
-              {letterId ? t('editor.editTitle') : 'Editor Surat Cinta'}
+              {isScrapbook
+                ? letterId
+                  ? 'Edit Scrapbook Polaroid'
+                  : 'Album Polaroid Bercerita'
+                : letterId
+                  ? t('editor.editTitle')
+                  : 'Editor Surat Cinta'}
             </h1>
+
+            <div className="inline-flex rounded-full border border-[#DFD4C7] bg-[#FAF7F2] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() =>
+                  setDesignConfig((prev) => ({ ...prev, format: 'letter' }))
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
+                  !isScrapbook
+                    ? 'bg-[#7A2840] text-white shadow-2xs'
+                    : 'text-[#5A4A4E] hover:text-[#261B1E]'
+                }`}
+              >
+                <Mail className="h-3 w-3" />
+                Surat Teks
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDesignConfig((prev) => ({
+                    ...prev,
+                    format: 'scrapbook',
+                    scrapbookLayout: prev.scrapbookLayout ?? 'board',
+                    scrapbookSubtitle:
+                      prev.scrapbookSubtitle || 'Recap Momen & Kenangan Bersama',
+                  }))
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-semibold transition ${
+                  isScrapbook
+                    ? 'bg-[#7A2840] text-white shadow-2xs'
+                    : 'text-[#5A4A4E] hover:text-[#261B1E]'
+                }`}
+              >
+                <Camera className="h-3 w-3" />
+                Scrapbook Polaroid
+              </button>
+            </div>
 
             {activeTemplate && (
               <span className="rounded-full border border-[#DFD4C7] bg-[#FAF7F2] px-3 py-0.5 text-[11px] font-medium text-[#5A4A4E]">
@@ -759,12 +1179,29 @@ export function LetterEditorPage() {
             <button
               type="button"
               onClick={() => handleSave(false)}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-semibold text-[#261B1E] transition hover:border-[#7A2840]"
+              disabled={saving || deletingLetter}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#DFD4C7] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-semibold text-[#261B1E] transition hover:border-[#7A2840] disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
               {saving ? t('editor.saving') : t('editor.saveDraft')}
             </button>
+
+            {letterId && (
+              <button
+                type="button"
+                onClick={handleDeleteCurrentLetter}
+                disabled={deletingLetter || saving}
+                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                title={t('letters.delete')}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deletingLetter
+                  ? lang === 'en'
+                    ? 'Deleting...'
+                    : 'Menghapus...'
+                  : t('letters.delete')}
+              </button>
+            )}
 
             <button
               type="button"
@@ -1298,8 +1735,8 @@ export function LetterEditorPage() {
               <div className="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-[#F5F0E8] p-1">
                 {(
                   [
-                    { id: 'compose', label: 'Isi Surat' },
-                    { id: 'media', label: t('editor.mediaTab') },
+                    { id: 'compose', label: isScrapbook ? 'Susun Album' : 'Isi Surat' },
+                    { id: 'media', label: isScrapbook ? 'Musik & Audio' : t('editor.mediaTab') },
                     { id: 'share', label: 'Kirim & Keamanan' },
                   ] as const
                 ).map((tab) => (
@@ -1323,13 +1760,15 @@ export function LetterEditorPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="mb-1 block font-semibold text-[#261B1E]">
-                        {t('editor.letterTitle')}
+                        {isScrapbook ? 'Judul Album / Recap' : t('editor.letterTitle')}
                       </label>
                       <input
                         type="text"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        placeholder="Untuk Sore yang..."
+                        placeholder={
+                          isScrapbook ? 'Recap Liburan Kita 2026' : 'Untuk Sore yang...'
+                        }
                         className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                       />
                     </div>
@@ -1347,6 +1786,78 @@ export function LetterEditorPage() {
                     </div>
                   </div>
 
+                  {isScrapbook && (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="mb-1 block font-semibold text-[#261B1E]">
+                          Periode / Subjudul Album
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={70}
+                          value={designConfig.scrapbookSubtitle ?? ''}
+                          onChange={(e) =>
+                            setDesignConfig((prev) => ({
+                              ...prev,
+                              scrapbookSubtitle: e.target.value,
+                            }))
+                          }
+                          placeholder="mis. Year in Review · 2026"
+                          className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-semibold text-[#261B1E]">
+                          Tata Letak Polaroid
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignConfig((prev) => ({ ...prev, scrapbookLayout: 'board' }))
+                            }
+                            className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
+                              (designConfig.scrapbookLayout ?? 'board') === 'board'
+                                ? 'border-[#7A2840] bg-[#F5DFE5]/50 text-[#7A2840]'
+                                : 'border-[#DFD4C7] bg-white text-[#5A4A4E]'
+                            }`}
+                          >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                            Papan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignConfig((prev) => ({ ...prev, scrapbookLayout: 'timeline' }))
+                            }
+                            className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
+                              designConfig.scrapbookLayout === 'timeline'
+                                ? 'border-[#7A2840] bg-[#F5DFE5]/50 text-[#7A2840]'
+                                : 'border-[#DFD4C7] bg-white text-[#5A4A4E]'
+                            }`}
+                          >
+                            <ListOrdered className="h-3.5 w-3.5" />
+                            Timeline
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignConfig((prev) => ({ ...prev, scrapbookLayout: 'flipbook' }))
+                            }
+                            className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
+                              designConfig.scrapbookLayout === 'flipbook'
+                                ? 'border-[#7A2840] bg-[#F5DFE5]/50 text-[#7A2840]'
+                                : 'border-[#DFD4C7] bg-white text-[#5A4A4E]'
+                            }`}
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            Buku 3D
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="mb-1 block font-semibold text-[#261B1E]">
                       Kota &amp; Tanggal
@@ -1357,7 +1868,7 @@ export function LetterEditorPage() {
                       onChange={(e) =>
                         setDesignConfig((prev) => ({ ...prev, dateLine: e.target.value }))
                       }
-                      placeholder="Jakarta, 7 Desember 2026"
+                      placeholder="Jakarta, 9 Desember 2026"
                       className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
                     />
                   </div>
@@ -1377,17 +1888,50 @@ export function LetterEditorPage() {
                     />
                   </div>
 
-                  <div>
-                    <label className="mb-1 block font-semibold text-[#261B1E]">Isi Surat</label>
-                    <RichTextEditor
-                      value={content}
-                      onChange={setContent}
-                      placeholder={t('editor.contentPlaceholder')}
-                      fontFamily={designConfig.fontFamily}
-                      textColor={designConfig.textColor}
-                      paperStyle="paper-cream"
-                    />
-                  </div>
+                  {isScrapbook ? (
+                    <>
+                      <div>
+                        <label className="mb-1 block font-semibold text-[#261B1E]">
+                          Pengantar Singkat Album (Opsional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={stripHtml(content)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setContent(val.trim() ? `<p>${val.replace(/\n/g, '<br/>')}</p>` : '<p></p>');
+                          }}
+                          placeholder="1–2 kalimat pembuka untuk menemani koleksi foto Polaroid (tidak perlu menulis surat panjang)..."
+                          className="w-full rounded-xl border border-[#DFD4C7] bg-white px-3 py-2 text-xs focus:border-[#7A2840] focus:outline-none"
+                        />
+                      </div>
+
+                      {mediaError && (
+                        <div className="flex items-center justify-between rounded-xl bg-rose-50 p-3 text-rose-700">
+                          <span>{mediaError}</span>
+                          <Link to="/pricing" className="font-semibold underline">
+                            Dearly Plus
+                          </Link>
+                        </div>
+                      )}
+
+                      <div className="border-t border-[#EAE0D2] pt-3">
+                        {renderPhotoMomentsEditor()}
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <label className="mb-1 block font-semibold text-[#261B1E]">Isi Surat</label>
+                      <RichTextEditor
+                        value={content}
+                        onChange={setContent}
+                        placeholder={t('editor.contentPlaceholder')}
+                        fontFamily={designConfig.fontFamily}
+                        textColor={designConfig.textColor}
+                        paperStyle="paper-cream"
+                      />
+                    </div>
+                  )}
 
                   <div className="space-y-3">
                     <div>
@@ -1565,68 +2109,23 @@ export function LetterEditorPage() {
                   )}
 
                   {/* Photos */}
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="font-semibold text-[#261B1E]">
-                        {t('editor.photos')} ({photos.length}/{maxPhotos})
-                      </span>
-                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F5DFE5]/60 px-3 py-1.5 font-semibold text-[#7A2840] hover:bg-[#F5DFE5]">
-                        <ImagePlus className="h-3.5 w-3.5" />
-                        {t('editor.uploadPhoto')}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          onChange={handlePhotoUpload}
-                          className="hidden"
-                        />
-                      </label>
+                  {isScrapbook ? (
+                    <div className="rounded-xl border border-[#E5D7C6] bg-[#FAF6F0]/70 p-3 text-[#5C4B4E]">
+                      <p>
+                        Foto Polaroid, caption, tanggal, cerita, dan voice note per momen dikelola langsung di tab{' '}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('compose')}
+                          className="font-semibold text-[#8B2E46] underline"
+                        >
+                          Susun Album
+                        </button>
+                        . Di tab ini Anda dapat memilih lagu latar atau pesan suara pengantar tambahan.
+                      </p>
                     </div>
-
-                    {photos.length > 0 && (
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {photos.map((p) => (
-                          <div
-                            key={p.id}
-                            className="overflow-hidden rounded-xl border border-[#EAE0D2] bg-[#FAF7F2]/60 p-2"
-                          >
-                            <div className="group relative overflow-hidden rounded-lg">
-                              {p.signedUrl && (
-                                <img
-                                  src={p.signedUrl}
-                                  alt={p.original_filename}
-                                  className="h-24 w-full object-cover"
-                                />
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMedia(p)}
-                                className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1 text-white hover:bg-rose-600"
-                                title="Hapus foto"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                            <input
-                              type="text"
-                              maxLength={80}
-                              value={designConfig.photoCaptions?.[p.id] ?? ''}
-                              onChange={(e) =>
-                                setDesignConfig((prev) => ({
-                                  ...prev,
-                                  photoCaptions: {
-                                    ...(prev.photoCaptions ?? {}),
-                                    [p.id]: e.target.value,
-                                  },
-                                }))
-                              }
-                              placeholder="Tulis caption kenangan (opsional)..."
-                              className="mt-2 w-full rounded-lg border border-[#DFD4C7] bg-white px-2.5 py-1.5 text-[11px] text-[#261B1E] focus:border-[#7A2840] focus:outline-none"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  ) : (
+                    renderPhotoMomentsEditor()
+                  )}
 
                   {/* Background Music */}
                   <div className="border-t border-[#EAE0D2] pt-4">
@@ -1709,11 +2208,13 @@ export function LetterEditorPage() {
 
                   {/* Voice Note */}
                   <div className="border-t border-[#EAE0D2] pt-4">
-                    <p className="mb-2 font-semibold text-[#261B1E]">{t('editor.voiceNote')}</p>
+                    <p className="mb-2 font-semibold text-[#261B1E]">
+                      {isScrapbook ? 'Pesan Suara Tambahan (Opsional)' : t('editor.voiceNote')}
+                    </p>
                     <VoiceRecorder maxSeconds={maxVoiceSeconds} onRecorded={handleVoiceUpload} />
-                    {voices.length > 0 && (
+                    {generalVoices.length > 0 && (
                       <div className="mt-3 space-y-2">
-                        {voices.map((v) => (
+                        {generalVoices.map((v) => (
                           <div
                             key={v.id}
                             className="flex items-center gap-2 rounded-xl border border-[#EAE0D2] bg-[#FAF7F2] p-2"
@@ -2106,9 +2607,27 @@ export function LetterEditorPage() {
 
                   <div className="my-5 h-px w-full bg-[#EAE0D2]" />
 
-                  {/* Live Salutation */}
+                  {/* Live Salutation / Album Header */}
+                  {isScrapbook && designConfig.scrapbookSubtitle && (
+                    <p className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46]/10 px-3 py-0.5 text-[11px] font-semibold text-[#7A2840]">
+                      <Camera className="h-3 w-3" />
+                      {designConfig.scrapbookSubtitle}
+                    </p>
+                  )}
+
+                  {isScrapbook && (
+                    <h2
+                      className="text-xl leading-snug font-bold text-[#261B1E] sm:text-2xl"
+                      style={{ fontFamily: designConfig.fontFamily }}
+                    >
+                      {title || 'Judul Album Polaroid'}
+                    </h2>
+                  )}
+
                   <h2
-                    className="text-xl leading-snug font-medium italic sm:text-2xl"
+                    className={`${
+                      isScrapbook ? 'mt-1 text-base sm:text-lg opacity-85' : 'text-xl sm:text-2xl'
+                    } leading-snug font-medium italic`}
                     style={{ fontFamily: designConfig.fontFamily }}
                   >
                     {designConfig.salutation ||
@@ -2117,53 +2636,66 @@ export function LetterEditorPage() {
                         : 'Untuk seseorang yang paling kusayangi,')}
                   </h2>
 
-                  {/* Live Sanitized Body */}
+                  {/* Live Sanitized Body / Scrapbook Intro */}
                   {stripHtml(cleanPreviewHtml) ? (
                     <div
-                      className="dearly-prose mt-5 text-sm leading-relaxed text-[#3A2C30] sm:text-[15px]"
+                      className="dearly-prose mt-4 text-sm leading-relaxed text-[#3A2C30] sm:text-[15px]"
                       style={{ fontFamily: designConfig.fontFamily }}
                       dangerouslySetInnerHTML={{ __html: cleanPreviewHtml }}
                     />
-                  ) : (
+                  ) : !isScrapbook ? (
                     <p className="mt-5 text-sm italic text-[#8C7B7E]">
                       {t('editor.contentPlaceholder')}
                     </p>
-                  )}
+                  ) : null}
 
-                  {/* Attached Media Preview: Polaroid Washi-Tape for Plus, Clean Grid for Free */}
-                  {photos.length > 0 && (
-                    <div className="mt-7 grid gap-5 sm:grid-cols-2">
-                      {photos.map((photo, idx) => {
-                        const customCaption = designConfig.photoCaptions?.[photo.id]?.trim();
-                        return photo.signedUrl ? (
-                          isPlus || designConfig.isPlusEdition ? (
-                            <PolaroidPhoto
-                              key={photo.id}
-                              src={photo.signedUrl}
-                              alt={photo.original_filename || 'Kenangan'}
-                              caption={customCaption}
-                              index={idx}
-                            />
-                          ) : (
-                            <figure
-                              key={photo.id}
-                              className="overflow-hidden rounded-xl border border-[#EAE0D2] bg-white p-2 shadow-xs"
-                            >
-                              <img
+                  {/* Attached Media Preview: Scrapbook Polaroid Album or Standard Letter Photos */}
+                  {isScrapbook ? (
+                    <ScrapbookAlbumView
+                      photos={photos}
+                      voices={voices}
+                      designConfig={designConfig}
+                      title={title}
+                      recipientName={recipientName}
+                      isLuxury={Boolean(isPlus || designConfig.isPlusEdition)}
+                      isEn={lang === 'en'}
+                      compactPreview
+                    />
+                  ) : (
+                    photos.length > 0 && (
+                      <div className="mt-7 grid gap-5 sm:grid-cols-2">
+                        {photos.map((photo, idx) => {
+                          const customCaption = designConfig.photoCaptions?.[photo.id]?.trim();
+                          return photo.signedUrl ? (
+                            isPlus || designConfig.isPlusEdition ? (
+                              <PolaroidPhoto
+                                key={photo.id}
                                 src={photo.signedUrl}
-                                alt={customCaption || photo.original_filename}
-                                className="h-36 w-full rounded-lg object-cover"
+                                alt={photo.original_filename || 'Kenangan'}
+                                caption={customCaption}
+                                index={idx}
                               />
-                              {customCaption && (
-                                <figcaption className="mt-1.5 text-center font-['Caveat'] text-base text-[#5A4A4E]">
-                                  {customCaption}
-                                </figcaption>
-                              )}
-                            </figure>
-                          )
-                        ) : null;
-                      })}
-                    </div>
+                            ) : (
+                              <figure
+                                key={photo.id}
+                                className="overflow-hidden rounded-xl border border-[#EAE0D2] bg-white p-2 shadow-xs"
+                              >
+                                <img
+                                  src={photo.signedUrl}
+                                  alt={customCaption || photo.original_filename}
+                                  className="h-36 w-full rounded-lg object-cover"
+                                />
+                                {customCaption && (
+                                  <figcaption className="mt-1.5 text-center font-['Caveat'] text-base text-[#5A4A4E]">
+                                    {customCaption}
+                                  </figcaption>
+                                )}
+                              </figure>
+                            )
+                          ) : null;
+                        })}
+                      </div>
+                    )
                   )}
 
                   {(selectedTrack || voices.length > 0) && (

@@ -166,4 +166,107 @@ describe('Dearly PRD acceptance criteria (demoStore)', () => {
     });
     expect(scheduled.letter.status).toBe('scheduled');
   });
+
+  it('supports manual QRIS proof submission, admin approval/rejection, and direct Plus access', async () => {
+    const user = await demoStore.signUp('qris@dearly.app', 'secret123', 'QRIS User', 'id');
+    const admin = await demoStore.signUp('boss@dearly.app', 'secret123', 'Admin Boss', 'id');
+
+    // Submitted QRIS proof starts as pending and does not activate Plus yet
+    const rejectedPay = await demoStore.submitManualQrisPayment(user.id, {
+      proofDataUrl: 'data:image/png;base64,abc',
+      senderName: 'QRIS User - GoPay',
+      note: 'Transfer pertama',
+    });
+    expect(rejectedPay.provider).toBe('qris_manual');
+    expect(rejectedPay.status).toBe('pending');
+    expect(await demoStore.getUserSubscription(user.id)).toBeNull();
+
+    // Admin rejects with reason
+    const rejected = await demoStore.adminRejectManualPayment(
+      rejectedPay.id,
+      admin.id,
+      'Bukti kurang jelas'
+    );
+    expect(rejected.status).toBe('failed');
+    expect(rejected.note).toBe('Bukti kurang jelas');
+    expect(await demoStore.getUserSubscription(user.id)).toBeNull();
+
+    // User resubmits and admin approves -> Dearly Plus activates
+    const validPay = await demoStore.submitManualQrisPayment(user.id, {
+      proofDataUrl: 'data:image/png;base64,xyz',
+      senderName: 'QRIS User - BCA',
+    });
+    const approved = await demoStore.adminApproveManualPayment(validPay.id, admin.id, 30);
+    expect(approved.status).toBe('paid');
+    expect(approved.subscription_id).toBeTruthy();
+
+    const activeSub = await demoStore.getUserSubscription(user.id);
+    expect(activeSub?.status).toBe('active');
+    expect(activeSub?.plan?.code).toBe('premium');
+
+    // Admin can directly revoke and grant Plus access on Users tab
+    await demoStore.adminRevokeUserPlus(user.id);
+    expect(await demoStore.getUserSubscription(user.id)).toBeNull();
+
+    const granted = await demoStore.adminGrantUserPlus(user.id, 30);
+    expect(granted.status).toBe('active');
+    expect((await demoStore.getUserSubscription(user.id))?.plan?.code).toBe('premium');
+  });
+
+  it('supports Scrapbook Polaroid album with up to 12 photos and per-moment metadata for Dearly Plus', async () => {
+    const user = await demoStore.signUp('scrapbook@dearly.app', 'secret123', 'Samuel', 'id');
+    await demoStore.adminGrantUserPlus(user.id, 30);
+
+    const album = await demoStore.createLetter(user.id, {
+      title: 'Recap Liburan 2026',
+      recipient_name: 'Madeline',
+      content: '<p>Delapan momen terbaik kita.</p>',
+      design_config: {
+        ...DEFAULT_DESIGN_CONFIG,
+        format: 'scrapbook',
+        scrapbookLayout: 'timeline',
+        scrapbookSubtitle: 'Year in Review 2026',
+      },
+    });
+
+    const blob = new Blob(['fake-image'], { type: 'image/png' });
+    const addedPhotos = [];
+    for (let i = 0; i < 12; i++) {
+      const m = await demoStore.addLetterMedia(album.id, {
+        media_type: 'image',
+        storage_path: `data:image/png;base64,${i}`,
+        original_filename: `moment-${i + 1}.png`,
+        mime_type: 'image/png',
+        file_size: blob.size,
+        duration_seconds: null,
+        sort_order: i,
+        signedUrl: `data:image/png;base64,${i}`,
+      });
+      addedPhotos.push(m);
+    }
+    expect(addedPhotos).toHaveLength(12);
+
+    const voice = await demoStore.addLetterMedia(album.id, {
+      media_type: 'voice',
+      storage_path: 'data:audio/webm;base64,abc',
+      original_filename: 'moment-1.webm',
+      mime_type: 'audio/webm',
+      file_size: 120,
+      duration_seconds: 12,
+      sort_order: 0,
+      signedUrl: 'data:audio/webm;base64,abc',
+    });
+
+    const updated = await demoStore.updateLetter(user.id, album.id, {
+      design_config: {
+        ...album.design_config,
+        photoCaptions: { [addedPhotos[0].id]: 'Pagi di Canggu' },
+        photoDates: { [addedPhotos[0].id]: '14 Mei 2026' },
+        photoStories: { [addedPhotos[0].id]: 'Kopi pertama sebelum hujan.' },
+        photoVoiceIds: { [addedPhotos[0].id]: voice.id },
+      },
+    });
+    expect(updated.design_config.format).toBe('scrapbook');
+    expect(updated.design_config.photoVoiceIds?.[addedPhotos[0].id]).toBe(voice.id);
+  });
 });
