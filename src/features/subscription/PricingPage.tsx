@@ -578,6 +578,28 @@ export function PricingPage() {
                     {(isEn ? manualQris.instructions_en : manualQris.instructions_id) ||
                       manualQris.instructions_id}
                   </p>
+                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-left text-[11px] leading-relaxed text-amber-900">
+                    <span className="font-semibold">
+                      {isEn ? 'Security reminder: ' : 'Pengingat keamanan: '}
+                    </span>
+                    {isEn ? (
+                      <>
+                        Make sure the merchant name shown in your e-wallet / mobile banking app is{' '}
+                        <strong className="font-bold text-amber-950">
+                          {manualQris.merchant_name || 'Dearly'}
+                        </strong>{' '}
+                        before confirming payment.
+                      </>
+                    ) : (
+                      <>
+                        Pastikan nama merchant yang muncul di aplikasi e-wallet/m-banking Anda adalah{' '}
+                        <strong className="font-bold text-amber-950">
+                          {manualQris.merchant_name || 'Dearly'}
+                        </strong>{' '}
+                        sebelum menekan bayar.
+                      </>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">

@@ -1021,9 +1021,9 @@ export const api = {
   },
 
   async adminUploadQrisImage(file: File): Promise<string> {
-    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowedMimes.includes(file.type)) {
-      throw new Error('Format gambar QRIS harus PNG, JPG, WEBP, atau SVG.');
+      throw new Error('Format gambar QRIS harus PNG, JPG, atau WEBP.');
     }
     if (file.size > 5 * 1024 * 1024) {
       throw new Error('Ukuran gambar QRIS maksimal 5 MB.');
