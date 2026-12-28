@@ -54,6 +54,7 @@ export const DEFAULT_MANUAL_QRIS: ManualQrisConfig = {
   enabled: true,
   qris_image_url: '',
   merchant_name: 'Dearly',
+  whatsapp_number: '',
   instructions_id:
     'Scan kode QRIS di atas via e-wallet (GoPay, OVO, DANA, ShopeePay) atau m-banking sesuai nominal, lalu unggah bukti transfer Anda.',
   instructions_en:

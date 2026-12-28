@@ -1470,6 +1470,23 @@ export function AdminDashboardPage() {
                   </div>
                   <div>
                     <label className="mb-1 block font-semibold text-[#2C1E21]">
+                      Nomor WhatsApp Konfirmasi (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={qrisForm.whatsapp_number ?? ''}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, whatsapp_number: e.target.value }))
+                      }
+                      placeholder="mis. 081234567890 atau 6281234567890"
+                      className="w-full rounded-xl border border-[#DFD3C3] px-3 py-2 text-xs focus:border-[#8B2E46] focus:outline-none"
+                    />
+                    <p className="mt-1 text-[11px] text-[#6E5D60]">
+                      Menampilkan tombol konfirmasi via WhatsApp di modal pembayaran QRIS Manual.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-[#2C1E21]">
                       Instruksi Pembayaran (Indonesia)
                     </label>
                     <textarea

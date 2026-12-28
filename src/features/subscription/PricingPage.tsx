@@ -11,6 +11,7 @@ import {
   ImagePlus,
   Loader2,
   Megaphone,
+  MessageCircle,
   QrCode,
   Upload,
   Wrench,
@@ -117,6 +118,19 @@ export function PricingPage() {
   );
   const latestManualPayment = userPayments.find((p) => p.provider === 'qris_manual');
   const premiumPlan = plans.find((p) => p.code === 'premium');
+  const buildWhatsappConfirmUrl = () => {
+    const raw = (manualQris?.whatsapp_number || '').replace(/\D/g, '');
+    if (!raw) return null;
+    const normalized = raw.startsWith('0') ? `62${raw.slice(1)}` : raw;
+    const amountText = formatCurrencyIDR(premiumPlan?.price ?? 20000, premiumPlan?.currency ?? 'IDR');
+    const accountLabel = profile?.email || profile?.display_name || '-';
+    const senderLabel = senderName.trim() || profile?.display_name || '-';
+    const text = isEn
+      ? `Hello ${manualQris?.merchant_name || 'Dearly'} Admin, I have transferred ${amountText} via QRIS for Dearly Plus.\nAccount: ${accountLabel}\nSender Name: ${senderLabel}\nPlease help verify my payment. Thank you!`
+      : `Halo Admin ${manualQris?.merchant_name || 'Dearly'}, saya sudah transfer ${amountText} via QRIS untuk Dearly Plus.\nAkun: ${accountLabel}\nNama Pengirim: ${senderLabel}\nMohon bantuannya untuk verifikasi ya. Terima kasih!`;
+    return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
+  };
+  const whatsappConfirmUrl = buildWhatsappConfirmUrl();
 
   const verifyOrderNow = async (orderId: string) => {
     if (!profile) return;
@@ -573,6 +587,17 @@ export function PricingPage() {
                       <Download className="h-3.5 w-3.5" />
                       {isEn ? 'Download QRIS' : 'Unduh Gambar QRIS'}
                     </a>
+                    {whatsappConfirmUrl && (
+                      <a
+                        href={whatsappConfirmUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:opacity-95"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        {isEn ? 'Confirm via WhatsApp' : 'Konfirmasi via WhatsApp'}
+                      </a>
+                    )}
                   </div>
                   <p className="mt-3 text-xs leading-relaxed text-[#6E5D60]">
                     {(isEn ? manualQris.instructions_en : manualQris.instructions_id) ||

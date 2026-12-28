@@ -918,9 +918,14 @@ export function LetterEditorPage() {
     designConfig.fontFamily === 'Playfair Display' ||
     designConfig.fontFamily === 'Lora';
 
-  const isVintagePaper =
-    designConfig.paperStyle === 'paper-vintage' || designConfig.paperStyle === 'paper-midnight';
-  const previewPaperBg = isVintagePaper ? '#F6ECD9' : '#FFFDF9';
+  const isMidnightPaper = designConfig.paperStyle === 'paper-midnight';
+  const isLuxuryPreview = Boolean(isPlus || designConfig.isPlusEdition);
+  const previewFontSizeClass =
+    designConfig.fontSize === 'sm'
+      ? 'text-sm sm:text-base'
+      : designConfig.fontSize === 'lg'
+        ? 'text-lg sm:text-xl'
+        : 'text-base sm:text-lg';
 
   const renderPhotoMomentsEditor = () => (
     <div>
@@ -2524,12 +2529,45 @@ export function LetterEditorPage() {
                     : undefined,
               }}
             >
+              <div className="mb-3 flex items-center justify-between gap-2 px-1">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1 text-[11px] font-medium text-white/95 backdrop-blur-xs">
+                  <span
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full"
+                    style={{ backgroundColor: designConfig.sealColor }}
+                  >
+                    {designConfig.sealStyle === 'floral' ? (
+                      <Flower2 className="h-2.5 w-2.5 text-white" aria-hidden="true" />
+                    ) : designConfig.sealStyle === 'star' ? (
+                      <Sparkles className="h-2.5 w-2.5 text-white" aria-hidden="true" />
+                    ) : designConfig.sealStyle === 'mail' ? (
+                      <Mail className="h-2.5 w-2.5 text-white" aria-hidden="true" />
+                    ) : designConfig.sealStyle === 'monogram' ? (
+                      <span className="font-['Cormorant_Garamond'] text-[8px] font-bold text-white">
+                        {(designConfig.sealText?.trim() || 'D').slice(0, 2).toUpperCase()}
+                      </span>
+                    ) : (
+                      <Heart className="h-2.5 w-2.5 fill-current text-white" aria-hidden="true" />
+                    )}
+                  </span>
+                  {lang === 'en' ? 'Envelope & Wax Seal' : 'Amplop & Segel Lilin'}
+                </span>
+                <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-[10px] font-medium text-white/90">
+                  {(activeTemplate?.name || 'Dearly')}
+                </span>
+              </div>
+
               <article
                 onClick={() => setSelectedStickerId(null)}
-                className={`relative mx-auto overflow-hidden rounded-xl p-4 shadow-xl sm:p-5 ${
-                  isPlus || designConfig.isPlusEdition ? 'ring-1 ring-[#C59B48]/50' : ''
+                className={`dearly-letter-sheet relative mx-auto overflow-hidden rounded-3xl border p-4 shadow-xl sm:p-6 ${
+                  designConfig.paperStyle
+                } ${
+                  isMidnightPaper
+                    ? 'border-white/10'
+                    : isLuxuryPreview
+                      ? 'border-[#C59B48]/50 ring-1 ring-[#C59B48]/50'
+                      : 'border-[#E5D7C6]'
                 }`}
-                style={{ backgroundColor: previewPaperBg, color: '#261B1E' }}
+                style={{ color: designConfig.textColor }}
               >
                 <LetterStickersLayer
                   stickers={activeStickers}
@@ -2539,7 +2577,7 @@ export function LetterEditorPage() {
                   onMove={handleMoveSticker}
                   onRemove={handleRemoveSticker}
                 />
-                {(isPlus || designConfig.isPlusEdition) && (
+                {isLuxuryPreview && (
                   <>
                     <PaperGrainOverlay />
                     <LuxuryWatermark
@@ -2549,102 +2587,74 @@ export function LetterEditorPage() {
                   </>
                 )}
                 <div
-                  className={`relative rounded-lg px-7 py-8 sm:px-11 sm:py-10 ${
-                    isPlus || designConfig.isPlusEdition
+                  className={`relative rounded-2xl px-6 py-8 sm:px-10 sm:py-10 ${
+                    isLuxuryPreview
                       ? 'border-2 border-[#C59B48]/45'
-                      : 'border border-[#EAE0D2]'
+                      : 'border border-current/15'
                   }`}
                 >
-                  {(isPlus || designConfig.isPlusEdition) &&
+                  {isLuxuryPreview &&
                     designConfig.showCorners !== false && (
                       <CornerOrnaments ornament={designConfig.ornament} color="#C59B48" />
                     )}
 
-                  {/* Top Header, Postage Stamp (Plus) & Wax Seal */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A2840]">
-                        {(activeTemplate?.category || 'SURAT CINTA').toUpperCase()} ·{' '}
-                        {(activeTemplate?.name || 'Dearly').toUpperCase()}
-                      </p>
-                      <p className="mt-1 text-xs text-[#6E5D60]">
-                        {designConfig.dateLine || 'Jakarta, 7 Desember 2026'}
-                      </p>
+                  {/* Top Header & Postage Stamp (Plus) */}
+                  <div className="mb-4 flex items-start justify-between gap-4">
+                    <div className="flex-1">
+                      {designConfig.dateLine && (
+                        <p className="text-xs tracking-wide opacity-70">
+                          {designConfig.dateLine}
+                        </p>
+                      )}
                     </div>
-
-                    <div className="flex items-center gap-3">
-                      {(isPlus || designConfig.isPlusEdition) &&
-                        designConfig.showStamp !== false && (
-                          <PostageStamp
-                            ornament={designConfig.ornament}
-                            sealColor="#C59B48"
-                          />
-                        )}
-                      <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md transition-colors ${
-                          isPlus || designConfig.isPlusEdition
-                            ? 'ring-2 ring-[#C59B48]/70 ring-offset-2'
-                            : ''
-                        }`}
-                        style={{ backgroundColor: designConfig.sealColor }}
-                      >
-                        {designConfig.sealStyle === 'floral' ? (
-                          <Flower2 className="h-4.5 w-4.5 text-white" aria-hidden="true" />
-                        ) : designConfig.sealStyle === 'star' ? (
-                          <Sparkles className="h-4.5 w-4.5 text-white" aria-hidden="true" />
-                        ) : designConfig.sealStyle === 'mail' ? (
-                          <Mail className="h-4.5 w-4.5 text-white" aria-hidden="true" />
-                        ) : designConfig.sealStyle === 'monogram' ? (
-                          <span className="font-['Cormorant_Garamond'] text-sm font-bold tracking-wider text-white">
-                            {(designConfig.sealText?.trim() || 'D').slice(0, 3).toUpperCase()}
-                          </span>
-                        ) : (
-                          <Heart className="h-4.5 w-4.5 fill-current text-white" aria-hidden="true" />
-                        )}
-                      </div>
-                    </div>
+                    {isLuxuryPreview &&
+                      designConfig.showStamp !== false && (
+                        <PostageStamp
+                          ornament={designConfig.ornament}
+                          sealColor="#C59B48"
+                        />
+                      )}
                   </div>
-
-                  <div className="my-5 h-px w-full bg-[#EAE0D2]" />
 
                   {/* Live Salutation / Album Header */}
                   {isScrapbook && designConfig.scrapbookSubtitle && (
-                    <p className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46]/10 px-3 py-0.5 text-[11px] font-semibold text-[#7A2840]">
-                      <Camera className="h-3 w-3" />
+                    <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-[#8B2E46]/10 px-3 py-0.5 text-xs font-semibold text-[#7A2840]">
+                      <Camera className="h-3.5 w-3.5" />
                       {designConfig.scrapbookSubtitle}
                     </p>
                   )}
 
-                  {isScrapbook && (
-                    <h2
-                      className="text-xl leading-snug font-bold text-[#261B1E] sm:text-2xl"
+                  {designConfig.salutation ? (
+                    <p
+                      className="text-xl italic sm:text-2xl"
                       style={{ fontFamily: designConfig.fontFamily }}
                     >
-                      {title || 'Judul Album Polaroid'}
-                    </h2>
+                      {designConfig.salutation}
+                    </p>
+                  ) : (
+                    recipientName && (
+                      <p className="font-['Caveat'] text-2xl opacity-85 sm:text-3xl">
+                        {t('recipient.dear')} {recipientName},
+                      </p>
+                    )
                   )}
 
-                  <h2
-                    className={`${
-                      isScrapbook ? 'mt-1 text-base sm:text-lg opacity-85' : 'text-xl sm:text-2xl'
-                    } leading-snug font-medium italic`}
+                  <h1
+                    className="mt-1 text-2xl font-bold sm:text-3xl"
                     style={{ fontFamily: designConfig.fontFamily }}
                   >
-                    {designConfig.salutation ||
-                      (recipientName
-                        ? `Untuk ${recipientName},`
-                        : 'Untuk seseorang yang paling kusayangi,')}
-                  </h2>
+                    {title || (isScrapbook ? 'Judul Album Polaroid' : 'Judul Surat')}
+                  </h1>
 
                   {/* Live Sanitized Body / Scrapbook Intro */}
                   {stripHtml(cleanPreviewHtml) ? (
                     <div
-                      className="dearly-prose mt-4 text-sm leading-relaxed text-[#3A2C30] sm:text-[15px]"
+                      className={`dearly-prose mt-6 ${previewFontSizeClass}`}
                       style={{ fontFamily: designConfig.fontFamily }}
                       dangerouslySetInnerHTML={{ __html: cleanPreviewHtml }}
                     />
                   ) : !isScrapbook ? (
-                    <p className="mt-5 text-sm italic text-[#8C7B7E]">
+                    <p className={`mt-6 italic opacity-55 ${previewFontSizeClass}`}>
                       {t('editor.contentPlaceholder')}
                     </p>
                   ) : null}
@@ -2715,48 +2725,48 @@ export function LetterEditorPage() {
                     </div>
                   )}
 
-                  <div className="my-6 h-px w-full bg-[#EAE0D2]" />
-
                   {/* Live Sign-off & P.S. */}
-                  <div className="flex flex-col-reverse items-start justify-between gap-4 sm:flex-row sm:items-end">
-                    {designConfig.postscript ? (
-                      <p className="font-['Caveat'] text-base text-[#6E5D60] sm:max-w-xs">
-                        {designConfig.postscript}
-                      </p>
-                    ) : (
-                      <span />
-                    )}
-                    <div className="w-full text-right sm:w-auto">
-                      <p className="text-xs text-[#6E5D60]">
-                        {designConfig.closingLine || 'Dengan seluruh rindu dan kasih,'}
-                      </p>
-                      {(isPlus || legacyPlusLocked) &&
-                      designConfig.signatureMode === 'drawn' &&
-                      designConfig.signatureDataUrl ? (
-                        <div className="mt-1 flex flex-col items-end">
-                          <img
-                            src={designConfig.signatureDataUrl}
-                            alt={designConfig.signature || 'Tanda tangan'}
-                            className="h-14 w-auto object-contain"
-                          />
-                          {designConfig.signature && (
-                            <p
-                              className="mt-0.5 text-sm italic text-[#7A2840]"
-                              style={{ fontFamily: designConfig.fontFamily }}
-                            >
+                  {(designConfig.closingLine ||
+                    designConfig.signature ||
+                    designConfig.signatureDataUrl ||
+                    designConfig.postscript) && (
+                    <div className="mt-10 flex flex-col-reverse items-start justify-between gap-4 border-t border-current/15 pt-5 sm:flex-row sm:items-end">
+                      {designConfig.postscript ? (
+                        <p className="font-['Caveat'] text-lg opacity-80 sm:max-w-xs">
+                          {designConfig.postscript}
+                        </p>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="w-full text-right sm:w-auto">
+                        {designConfig.closingLine && (
+                          <p className="text-xs opacity-75">{designConfig.closingLine}</p>
+                        )}
+                        {(isPlus || legacyPlusLocked) &&
+                        designConfig.signatureMode === 'drawn' &&
+                        designConfig.signatureDataUrl ? (
+                          <div className="mt-1.5 flex flex-col items-end">
+                            <img
+                              src={designConfig.signatureDataUrl}
+                              alt={designConfig.signature || 'Tanda tangan'}
+                              className="h-16 w-auto max-w-[220px] object-contain"
+                            />
+                            {designConfig.signature && (
+                              <p className="mt-0.5 font-['Caveat'] text-lg opacity-85">
+                                {designConfig.signature}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          designConfig.signature && (
+                            <p className="mt-1 font-['Caveat'] text-2xl sm:text-3xl">
                               {designConfig.signature}
                             </p>
-                          )}
-                        </div>
-                      ) : (
-                        <p
-                          className="mt-1 font-['Caveat'] text-3xl text-[#7A2840]"
-                        >
-                          {designConfig.signature || profile?.display_name || 'Dearly'}
-                        </p>
-                      )}
+                          )
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </article>
             </div>

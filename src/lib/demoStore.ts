@@ -1532,6 +1532,7 @@ export const demoStore = {
       enabled: true,
       qris_image_url: demoSvg,
       merchant_name: 'Dearly Studio (Demo QRIS)',
+      whatsapp_number: '6281234567890',
       instructions_id:
         'Scan kode QRIS di atas via e-wallet (GoPay, OVO, DANA, ShopeePay) atau m-banking sesuai nominal, lalu unggah bukti transfer Anda.',
       instructions_en:

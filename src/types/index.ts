@@ -227,6 +227,7 @@ export interface ManualQrisConfig {
   enabled: boolean;
   qris_image_url: string;
   merchant_name: string;
+  whatsapp_number?: string;
   instructions_id: string;
   instructions_en: string;
 }
